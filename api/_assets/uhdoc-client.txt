@@ -156,7 +156,7 @@ function legendePages(intro, cont) {
 }
 
 /* ---------- Inhaltsseiten ---------- */
-const pages = []; const P = (ch, h) => { const i = h.indexOf('__PGSPLIT__'); if (i < 0) { pages.push([ch, h]); return; } /* passt alles auf eine Seite, bleibt es eine Seite */ const one = h.replace('__PGSPLIT__', ''); if (meas(one) <= AREA - 2) { pages.push([ch, one]); return; } pages.push([ch, h.slice(0, i)]); pages.push([ch, '<div class="eb" style="margin-bottom:4mm">Preise · Fortsetzung</div>' + h.slice(i + 11)]); };
+const pages = []; const P = (ch, h) => { const i = h.indexOf('__PGSPLIT__'); if (i < 0) { pages.push([ch, h]); return; } /* passt alles auf eine Seite, bleibt es eine Seite */ const one = '<style>.doc .pgone .pr td{padding:1.8mm 2mm;line-height:1.3}.doc .pgone h1{margin-bottom:1mm}.doc .pgone .note{line-height:1.35}.doc .pgone .pr th{padding:1.8mm 2mm}.doc .pgone .pgb td{padding:1.25mm 2mm}.doc .pgone .pb + .pb{margin-top:3.2mm}.doc .pgone .pb h2{margin-bottom:1.6mm}.doc .pgone .box{margin-top:3mm;padding-top:2.4mm;padding-bottom:2.4mm}</style><div class="pgone">' + h.replace('__PGSPLIT__', '') + '</div>'; if (meas(one) <= AREA - 1) { pages.push([ch, one]); return; } pages.push([ch, h.slice(0, i)]); pages.push([ch, '<div class="eb" style="margin-bottom:4mm">Preise · Fortsetzung</div>' + h.slice(i + 11)]); };
 const CHD = x => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(x || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : String(x || ''); };
 const BEF = D.vertrag === 'befristet' && D.von && D.bis;
 const PBY = +D.pby === 2 ? 2 : 1, PBW = PBY === 2 ? 'zwei Jahre' : 'ein Jahr', PBS = PBY === 2 ? '2 Jahre' : '1 Jahr';
