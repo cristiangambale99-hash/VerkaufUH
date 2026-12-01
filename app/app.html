@@ -2952,7 +2952,7 @@ function lvPanelHtml(id) {
   return `<div class="panel-h"><div><div class="eyebrow">Kunde · ${kunSt(o)}</div><h2 id="panelTitle">${esc(cu.firma)}</h2><div style="margin-top:6px"><span class="badge ${STAGE_UI[offStage(o)][1]}">${STAGE_UI[offStage(o)][0]}</span>${o.status === 'gewonnen' ? ` <span class="badge ${o.lvRev ? 'b-info' : 'b-neutral'}">${o.lvEditing ? 'LV in Anpassung' : 'LV ' + lvStand(o)}</span>` : ''}</div></div><button class="icon-btn" data-act="closePanel" aria-label="Schliessen"><svg><use href="#i-x"/></svg></button></div>
   <div class="panel-b">
     ${o.status !== 'gewonnen' ? `<div class="adjcard" style="border-color:var(--cs-line);background:#fff"><b>Auftrag nicht erhalten</b><p>Dieser Kunde ist inaktiv, weil kein Auftrag erteilt wurde. Das Leistungsverzeichnis lässt sich erst nach Auftragserteilung hier anpassen. Bis dahin gilt die Offerte.</p><button class="btn btn-s" data-act="editBes" data-id="${o.id}">Besichtigung öffnen</button> <button class="btn btn-s" data-act="openOff" data-id="${o.id}">Zur Offerte</button></div>` : ''}
-    ${o.status === 'gewonnen' && !o.inaktiv ? `<div class="adjcard"><b>${o.lvEditing ? 'Leistungsverzeichnis wird angepasst' : o.revising ? 'Offerte wird angepasst' : 'Anpassen: Was soll sich ändern?'}</b><p>${o.lvEditing ? 'Die Offerte und der Kunde bleiben unberührt.' : o.revising ? 'Die Änderungen sind noch nicht gesendet. Weiter bearbeiten oder zur Kontrolle öffnen und senden.' : '<b>Nur Leistungsverzeichnis:</b> Räume, Leistungen und Häufigkeiten ändern, ohne neue Offerte. Der Kunde erhält nichts.<br><b>Offerte inkl. Leistungsverzeichnis:</b> zusätzlich Preis und Zusätze ändern. Danach geht die angepasste Offerte mit neuem PDF an den Kunden.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap">${o.revising ? `<button class="btn btn-p" data-act="editBes" data-id="${o.id}">Anpassung fortsetzen</button>` : o.lvEditing ? `<button class="btn btn-p" data-act="lvEdit" data-id="${o.id}">Anpassung fortsetzen</button>` : `<button class="btn btn-p" data-act="lvEdit" data-id="${o.id}">Nur Leistungsverzeichnis</button><button class="btn btn-s" data-act="reviseOff" data-id="${o.id}">Offerte inkl. Leistungsverzeichnis</button>`}</div></div>`  : ''}
+    ${o.status === 'gewonnen' && !o.inaktiv ? `<div class="adjcard"><b>${o.lvEditing ? 'Leistungsverzeichnis wird angepasst' : o.revising ? 'Offerte wird angepasst' : 'Anpassen: Was soll sich ändern?'}</b><p>${o.lvEditing ? 'Die Offerte und der Kunde bleiben unberührt.' : o.revising ? 'Die Änderungen sind noch nicht gesendet. Weiter bearbeiten oder zur Kontrolle öffnen und senden.' : '<b>Nur Leistungsverzeichnis:</b> Räume, Leistungen und Häufigkeiten ändern, ohne neue Offerte. Der Kunde erhält nichts.<br><b>Offerte inkl. Leistungsverzeichnis:</b> zusätzlich Preis und Zusätze ändern. Danach geht die angepasste Offerte mit neuem PDF an den Kunden.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap">${o.revising ? `<button class="btn btn-p" data-act="editBes" data-id="${o.id}">Anpassung fortsetzen</button>` : o.lvEditing ? `<button class="btn btn-p" data-act="lvEdit" data-id="${o.id}">Anpassung fortsetzen</button>` : `<button class="btn btn-p" data-act="lvEdit" data-id="${o.id}">Nur Leistungsverzeichnis</button><button class="btn btn-s" data-act="reviseOff" data-id="${o.id}">Offerte inkl. Leistungsverzeichnis</button>`}${o.av && !o.lvEditing ? `<button class="btn btn-s" data-act="avcOpen" data-id="${o.id}">${ico('i-doc', 16)}Anpassungsvertrag${o.av.sent ? ' (gesendet ' + esc(o.av.sent.at) + ')' : ' erstellen und senden'}</button>` : ''}</div></div>`  : ''}
     ${pr ? `<div class="warnbox">${ico('i-warn')}<div>Mit der letzten Änderung ${last.monthly > last.monthlyBefore ? 'steigt' : 'sinkt'} die Monatspauschale von ${chf(last.monthlyBefore)} auf ${chf(last.monthly)}. Soll der Kunde die neue Pauschale erhalten, die Offerte anpassen und senden. <button class="btn btn-s btn-sm" data-act="reviseOff" data-id="${o.id}" style="margin-top:8px">Offerte ebenfalls anpassen</button></div></div>` : ''}
     ${ordCard(o)}
     ${o.status === 'gewonnen' ? `<div class="adjcard" style="border-color:var(--cs-line);background:#fff"><b>Kundenstatus: ${o.inaktiv ? 'Inaktiv seit ' + fmtDay(o.inaktivSeit) : o.aktiv === false ? 'Auftragserteilung erhalten, aktiv ab ' + (aktivAbOf(o) ? fmtDay(aktivAbOf(o)) : 'Vertragsbeginn') : 'Aktiv'}</b><p>${o.inaktiv ? 'Der Kunde wird nicht mehr bedient. Das Leistungsverzeichnis bleibt zur Einsicht erhalten.' : 'Wird der Kunde nicht mehr bedient (Kündigung, Pause, Objekt aufgegeben), auf inaktiv setzen.'}</p>${aktivBtn(o, o.inaktiv ? 'btn-p' : 'btn-s')}</div>` : ''}
@@ -3794,7 +3794,152 @@ function askYN(title, text, yes, onYes, no = 'Nein') {
 /* =========================================================
    ANPASSUNGSVERTRAG · altes Leistungsverzeichnis (PDF) einlesen, im neuen Layout anpassen, Vertrag als PDF versenden
    ========================================================= */
-async function avParsePdf(pdfjs, bytes) {
+/* ---- OCR-Weg: PDFs ohne Textebene (Schrift als Pfade) ---- */
+function avRows(words, tol) {
+  const ws = words.slice().sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1)), rows = [];
+  ws.forEach(w => { const cy = (w.y0 + w.y1) / 2, r = rows[rows.length - 1]; if (r && Math.abs(cy - r.cy) <= tol) { r.ws.push(w); r.cy = (r.cy * (r.ws.length - 1) + cy) / r.ws.length; } else rows.push({ cy, ws: [w] }); });
+  rows.forEach(r => { r.ws.sort((a, b) => a.x0 - b.x0); r.x0 = r.ws[0].x0; r.h = r.ws.map(w => w.y1 - w.y0).sort((a, b) => a - b)[r.ws.length >> 1]; r.t = r.ws.map(w => w.t).join(' '); });
+  return rows;
+}
+function avModeX(vals, bin = 6) { const m = {}; vals.forEach(v => { const k = Math.round(v / bin); m[k] = (m[k] || 0) + 1; }); let best = null; Object.keys(m).forEach(k => { if (best == null || m[k] > m[best]) best = k; }); return best == null ? 0 : best * bin; }
+const AV_CODE = /^(\d{1,2}[xX×]|[1lI]x|SO|B|M|J|H|V|Q|14T|E)$/;
+const avCodeFix = s => { s = String(s).replace(/^[lI]x$/, '1x').replace(/^(\d+)[X×]$/, '$1x'); return s; };
+function avLvCols(pg) {
+  const hs = pg.words.filter(w => w.y0 < pg.h * 0.35 && /^Reinigungsgruppe,?$/.test(w.t)), out = [];
+  hs.forEach(h => {
+    const same = pg.words.filter(w => Math.abs(w.y0 - h.y0) < 14 && w.x0 > h.x0).sort((a, b) => a.x0 - b.x0);
+    const wo = same.find(w => /^Woche/.test(w.t)), co = same.find(w => /^Code/.test(w.t)); if (!wo || !co) return;
+    const left = Math.max(0, Math.round(h.x0 - 12)), top = Math.round(h.y1 + 14);
+    out.push({ left, top, width: Math.round(wo.x0 - 8 - left), height: Math.round(pg.h * 0.79 - top), codeX: co.x0 - 12 });
+  });
+  return out;
+}
+function avFromOcr(pages) {
+  const out = { objNr: '', firma: '', adresse: '', rooms: [], groups: [] };
+  let curG = null;
+  pages.forEach(pg => {
+    const W = pg.w, H = pg.h, wsAll = pg.words.filter(w => w.t && w.t.trim());
+    const top = wsAll.filter(w => w.y0 < H * 0.3);
+    const tRows = avRows(top.filter(w => w.x0 < W * 0.55), 12);
+    const tit = tRows.find(r => /Raumbuch|Leistungsverzeichnis/i.test(r.t));
+    if (!tit) return;
+    const isRb = /Raumbuch/i.test(tit.t) && !/Leistungsverz/i.test(tit.t);
+    const hdr = tRows.filter(r => r.cy > tit.cy + 10 && r.cy < tit.cy + 160 && !/Clean|Reinigungsgruppe|Bezeichnung/i.test(r.t));
+    if (hdr[0] && !out.objNr) { const m = /^(\S+?),\s*(.+)$/.exec(hdr[0].t); if (m) { out.objNr = m[1]; out.firma = m[2]; } }
+    if (hdr[1] && !out.adresse) out.adresse = hdr[1].t;
+    const bodyTop = tit.cy + 130, bodyBot = H * 0.79;
+    const body = wsAll.filter(w => w.y0 > bodyTop && w.y1 < bodyBot);
+    if (isRb) {
+      const hrow = avRows(wsAll.filter(w => w.y0 > tit.cy + 60 && w.y0 < tit.cy + 260), 12).find(r => /Bezeichnung/.test(r.t) && /Bodenbelag/.test(r.t));
+      if (!hrow) return;
+      const hx = {}; hrow.ws.forEach(w => { hx[w.t.replace(/[^A-Za-zÄÖÜäöüß\/]/g, '')] = w.x0; });
+      const xB = hx['Bodenbelag'], xD = hx['Dispo'], xF = hx['Fläche'] != null ? hx['Fläche'] : hx['Flache'], xG = hx['Reinigungsgruppe'], xN = hx['Nr'], xS = hx['Stunden/Jahr'] != null ? hx['Stunden/Jahr'] : null;
+      if (xB == null || xG == null) return;
+      const x0 = hrow.x0, rows = avRows(body.filter(w => w.y0 > hrow.cy + 12), 12);
+      const med = rows.map(r => r.h).sort((a, b) => a - b)[rows.length >> 1] || 20;
+      let floor = '', prev = null;
+      const cols = [xN, xB, xD, xF, xG].filter(v => v != null).sort((a, b) => a - b), nxt = x => cols.find(v => v > x + 8) || 99999;
+      const cell = (r, a, b) => r.ws.filter(w => w.x0 >= a - 12 && w.x0 < b - 12).map(w => w.t).join(' ');
+      rows.forEach(r => {
+        const gw = r.ws.find(w => w.x0 >= xG - 20 && (xS == null || w.x0 < xS - 30) && /^\d\.\d{2}$/.test(w.t) && w.t !== '0.00');
+        if (!gw) {
+          const txt = r.ws.filter(w => !(xS != null && w.x0 >= xS - 30 && /^[\d'’.,]+$/.test(w.t))).map(w => w.t).join(' ').trim();
+          const hasSum = r.ws.some(w => xS != null && w.x0 >= xS - 30 && /^[\d'’.,]+$/.test(w.t));
+          if (!txt) return;
+          if (hasSum || r.h > med * 1.15) { const ft = txt.replace(/^(\d)\.\s?0[6G]$/, '$1. OG'); if (/^(DG|UG|EG|\d\.? ?OG|Dach|Unter|Erd|Keller|Treppen|Attika)/i.test(ft)) { floor = ft; prev = null; } return; }
+          if (prev && r.x0 < (x0 + 30)) prev.bez = (prev.bez + ' ' + txt).replace(/\s+/g, ' ').trim();
+          return;
+        }
+        const bez = cell(r, 0, xN != null ? xN : xB), g = gw.t;
+        const room = { floor, bez, nr: xN != null ? cell(r, xN, nxt(xN)) : '', boden: cell(r, xB, nxt(xB)), dispo: xD != null ? cell(r, xD, nxt(xD)) : '', flaeche: xF != null ? cell(r, xF, nxt(xF)) : '', gcode: g };
+        if (!room.bez) return; out.rooms.push(room); prev = room;
+      });
+    } else {
+      const split = W * 0.5035;
+      (pg.cols && pg.cols.length ? pg.cols.map(c => [c.x0, c.x1, c]) : [[0, split, null], [split, W + 1, null]]).forEach(([a, b, c]) => {
+        const L = c ? c.words.filter(w => w.t && w.t.trim()) : body.filter(w => w.x0 >= a && w.x0 < b); if (!L.length) return;
+        const rows = avRows(L, 12), org = avModeX(rows.map(r => r.x0)), codeX = c && c.codeX ? c.codeX : org + (b - a) * 0.55;
+        let cat = '', last = null;
+        rows.forEach(r => {
+          const t = r.t.trim(); if (!t) return;
+          if (/^(Clean-Service|Reinigungsgruppe,|\d+ ?\/ ?\d+$|Kategorie)/.test(t)) return;
+          const gm = /^(\d+\.\d{2})\s+(\S.*)$/.exec(t);
+          if (gm && r.ws[0].x0 < org + 14 && /^\d+\.\d{2}$/.test(r.ws[0].t)) { const gn = gm[2].replace(/\s+(\d+[xX]|[BMJHVQE])$/, '').trim(); curG = out.groups.find(g => g.code === gm[1]); if (!curG) { curG = { code: gm[1], name: gn, items: [] }; out.groups.push(curG); } cat = ''; last = null; return; }
+          const cw = r.ws.filter(w => w.x0 >= codeX - 8 && AV_CODE.test(w.t))[0];
+          const nameWs = r.ws.filter(w => !cw || w.x0 < codeX - 8 || w === undefined).filter(w => !(cw && w.x0 >= cw.x0 - 2));
+          const name = nameWs.map(w => w.t).join(' ').replace(/^[vVyY✓√\/'.:,]{1,2}\s+(?=\S)/, '').replace(/\s+/g, ' ').trim();
+          if (cw) { if (curG && name) { last = { cat, name, code: avCodeFix(cw.t) }; curG.items.push(last); } return; }
+          if (r.x0 > org + 18) { if (last) last.name = (last.name + ' ' + t).replace(/\s+/g, ' ').trim(); return; }
+          cat = t.replace(/\s+/g, ' '); last = null;
+        });
+      });
+    }
+  });
+  return out;
+}
+
+/* Namen aus dem OCR-Text an den Katalog angleichen (Lesefehler ausbügeln) */
+const avLet = s => String(s || '').toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+function avDice(a, b) {
+  a = avLet(a); b = avLet(b); if (!a || !b) return 0; if (a === b) return 1; if (a.length < 2 || b.length < 2) return 0;
+  const bg = s => { const m = {}; for (let i = 0; i < s.length - 1; i++) { const k = s.substr(i, 2); m[k] = (m[k] || 0) + 1; } return m; };
+  const A = bg(a), B = bg(b); let n = 0; Object.keys(A).forEach(k => { if (B[k]) n += Math.min(A[k], B[k]); }); return 2 * n / (a.length - 1 + b.length - 1);
+}
+function avSnap(P) {
+  const ids = TASK_ORDER.slice(), cats = [...new Set(ids.map(id => TASKS[id].cat))];
+  P.groups.forEach(g => {
+    g.name = g.name.replace(/\s*-\s*(\d+x)\s*\/\s*W?$/, ' - $1 / W').replace(/\s+/g, ' ').trim();
+    const seen = {};
+    g.items = g.items.map(it => {
+      let bestCat = '', bc = 0; cats.forEach(c => { const d = avDice(it.cat, c); if (d > bc) { bc = d; bestCat = c; } });
+      const cat = bc >= 0.55 ? bestCat : it.cat;
+      let best = null, bs = 0;
+      ids.forEach(id => { const t = TASKS[id]; let d = avDice(it.name, t.name); if (d > 0 && t.cat === cat) d += 0.12; if (d > bs) { bs = d; best = id; } });
+      if (best && bs >= 0.62) { const t = TASKS[best]; return { cat: t.cat, name: t.name, code: it.code, id: best }; }
+      return Object.assign({}, it, { cat, snapped: false });
+    }).filter(it => { if (!it.id) return true; if (seen[it.id]) return false; seen[it.id] = 1; return true; });
+  });
+  /* Abweichung vom Standard je Gruppe */
+  P.groups.forEach(g => {
+    if (!GROUP[g.code]) { g.diff = null; return; }
+    const std = {}; ids.forEach(id => { const c = TASKS[id].codes && TASKS[id].codes[g.code]; if (c) std[id] = c; });
+    const got = {}; g.items.forEach(it => { if (it.id) got[it.id] = it.code; });
+    const fehlt = ids.filter(id => std[id] && !(id in got)).map(id => TASKS[id].name), mehr = g.items.filter(it => !it.id || !(it.id in std)).map(it => it.name);
+    const codeAbw = ids.filter(id => std[id] && id in got && (WEEKLY(std[id]) ? 'R' : std[id]) !== (WEEKLY(got[id]) ? 'R' : got[id])).map(id => TASKS[id].name + ' (' + std[id] + ' → ' + got[id] + ')');
+    g.diff = { fehlt, mehr, codeAbw, same: !fehlt.length && !mehr.length && !codeAbw.length };
+  });
+  return P;
+}
+
+/* Texterkennung im Browser (Tesseract.js), nur wenn das PDF keine Textebene hat */
+function avLoadTess() {
+  if (window.Tesseract) return Promise.resolve();
+  return new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'; sc.onload = () => ok(); sc.onerror = () => no(new Error('Das Modul für die Texterkennung konnte nicht geladen werden. Bitte Internetverbindung prüfen und nochmals versuchen.')); document.head.appendChild(sc); });
+}
+async function avOcrPages(pdf, prog) {
+  await avLoadTess();
+  const wk = await window.Tesseract.createWorker('deu', 1);
+  try {
+    const pages = [];
+    for (let pn = 1; pn <= pdf.numPages; pn++) {
+      if (prog) prog(`Texterkennung Seite ${pn} von ${pdf.numPages} …`);
+      const page = await pdf.getPage(pn), vp = page.getViewport({ scale: 3 }), cv = document.createElement('canvas');
+      cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvasContext: cx, viewport: vp }).promise;
+      const wmap = d => (d.words || []).map(w => ({ t: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 }));
+      await wk.setParameters({ tessedit_pageseg_mode: '3' });
+      const pg = { w: cv.width, h: cv.height, words: wmap((await wk.recognize(cv)).data) };
+      /* Leistungsverzeichnis: jede Spalte einzeln lesen, sonst verschmelzen die Codes untereinander */
+      const boxes = avLvCols(pg);
+      if (boxes.length) { await wk.setParameters({ tessedit_pageseg_mode: '6' }); pg.cols = []; for (const b of boxes) pg.cols.push({ x0: b.left, x1: b.left + b.width, codeX: b.codeX, words: wmap((await wk.recognize(cv, { rectangle: { left: b.left, top: b.top, width: b.width, height: b.height } })).data) }); }
+      pages.push(pg);
+      cv.width = cv.height = 1;
+    }
+    return pages;
+  } finally { try { await wk.terminate(); } catch (e) {} }
+}
+async function avParsePdf(pdfjs, bytes, prog) {
   const pdf = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
   const out = { objNr: '', firma: '', adresse: '', rooms: [], groups: [] };
   const NOISE = /^(Clean-Service Scaramuzzo AG|\d{1,2}\.\d{1,2}\.\d{4} \/.*|\d+ ?\/ ?\d+|Reinigungsgruppe, Kategorie.*|Code, Woche, Monat, Jahr)$/;
@@ -3861,6 +4006,7 @@ async function avParsePdf(pdfjs, bytes) {
       }
     }
   }
+  if (!out.rooms.length && !out.groups.length) { const P2 = avSnap(avFromOcr(await avOcrPages(pdf, prog))); P2.ocr = true; return P2; }
   return out;
 }
 
@@ -3868,7 +4014,7 @@ async function avParsePdf(pdfjs, bytes) {
 const AV_MON = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const avDate = iso => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(iso || ''); return m ? `${m[3]}. ${AV_MON[+m[2] - 1]} ${m[1]}` : ''; };
 const avNextMonth = () => { const d = new Date(TODAY.getFullYear(), TODAY.getMonth() + 1, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; };
-const avFloor = s => { s = String(s || '').toLowerCase(); if (/unter|keller|^ug/.test(s)) return 'UG'; if (/erd|^eg/.test(s)) return 'EG'; const m = /(\d)\./.exec(s) || /(\d)/.exec(s); return m && +m[1] >= 1 && +m[1] <= 5 ? m[1] + '. OG' : 'EG'; };
+const avFloor = s => { s = String(s || '').toLowerCase(); if (/^dg|dach|attika/.test(s)) return 'Dachgeschoss'; if (/unter|keller|^ug/.test(s)) return 'UG'; if (/erd|^eg/.test(s)) return 'EG'; const m = /(\d)\./.exec(s) || /(\d)/.exec(s); return m && +m[1] >= 1 && +m[1] <= 5 ? m[1] + '. OG' : 'EG'; };
 function avBoden(s) {
   const t = String(s || '').toLowerCase();
   const m = [[/parkett|holz/, 'Parkett'], [/laminat/, 'Laminat'], [/keram|platte|plättli|fliese/, 'Keramik'], [/textil|teppich/, 'Textil'], [/beton/, 'Beton'], [/linol/, 'Linoleum'], [/pvc/, 'PVC'], [/vinyl/, 'Vinyl'], [/stein|granit|marmor/, 'Naturstein (G)']].find(x => x[0].test(t));
@@ -3930,10 +4076,10 @@ function avImport() {
 function avPickPdf() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf';
   inp.onchange = async () => {
-    const f = inp.files && inp.files[0]; if (!f) return; const d = UI.av; d.busy = true; d.err = ''; d.file = f.name; renderPanel(true);
+    const f = inp.files && inp.files[0]; if (!f) return; const d = UI.av; d.busy = true; d.err = ''; d.msg = ''; d.file = f.name; renderPanel(true);
     try {
       if (!window.pdfjsLib) throw new Error('PDF-Modul nicht geladen. Bitte Seite neu laden.');
-      const P = await avParsePdf(window.pdfjsLib, new Uint8Array(await f.arrayBuffer()));
+      const P = await avParsePdf(window.pdfjsLib, new Uint8Array(await f.arrayBuffer()), m => { d.msg = m; renderPanel(true); });
       if (!P.rooms.length || !P.groups.length) throw new Error('Im PDF wurden kein Raumbuch und kein Leistungsverzeichnis erkannt. Bitte das PDF aus dem alten System verwenden.');
       d.parsed = P; d.firma = d.firma || P.firma; d.objNr = d.objNr || P.objNr; d.adresse = d.adresse || P.adresse;
     } catch (e) { d.err = String((e && e.message) || e); d.parsed = null; }
@@ -3946,9 +4092,9 @@ function avPanelHtml() {
   return `<div class="panel-h"><div><div class="eyebrow">Unterhaltsreinigung</div><h2 id="panelTitle">Anpassungsvertrag</h2><p class="small muted" style="margin-top:4px">Aktuelles Leistungsverzeichnis als PDF einlesen. Es erscheint im neuen Layout, kann angepasst werden und geht danach mit dem Vertrag an den Kunden.</p></div><button class="icon-btn" data-act="closePanel" aria-label="Schliessen"><svg><use href="#i-x"/></svg></button></div>
   <div class="panel-b">
     <div class="sec-t">1 · Leistungsverzeichnis einlesen</div>
-    <div class="ldrop ${P ? 'has' : ''}" data-act="avPick" tabindex="0" role="button" aria-label="PDF auswählen"><svg style="width:24px;height:24px;color:var(--cs-brand-text)"><use href="#i-up"/></svg><div><b>${d.busy ? 'Wird gelesen …' : P ? esc(d.file || 'PDF') + ' · anderes PDF wählen' : 'PDF aus dem alten System wählen'}</b><small>Raumbuch und Leistungsverzeichnis (Aduna-Export)</small></div></div>
+    <div class="ldrop ${P ? 'has' : ''}" data-act="avPick" tabindex="0" role="button" aria-label="PDF auswählen"><svg style="width:24px;height:24px;color:var(--cs-brand-text)"><use href="#i-up"/></svg><div><b>${d.busy ? esc(d.msg || 'Wird gelesen …') : P ? esc(d.file || 'PDF') + ' · anderes PDF wählen' : 'PDF aus dem alten System wählen'}</b><small>Raumbuch und Leistungsverzeichnis (Aduna-Export)</small></div></div>
     ${d.err ? `<div class="warnbox" style="margin-top:10px">${ico('i-warn')}<div>${esc(d.err)}</div></div>` : ''}
-    ${P ? `<div class="infobox" style="margin-top:10px">${ico('i-info')}<div>Gelesen: <b>${P.rooms.length} Räume</b>, <b>${P.groups.length} Reinigungsgruppen</b> mit ${nIt} Leistungen. Bitte unten prüfen.</div></div>
+    ${P ? `<div class="infobox" style="margin-top:10px">${ico('i-info')}<div>Gelesen: <b>${P.rooms.length} Räume</b>, <b>${P.groups.length} Reinigungsgruppen</b> mit ${nIt} Leistungen. Bitte unten prüfen.${P.ocr ? ' Dieses PDF enthält keinen lesbaren Text, es wurde per Texterkennung gelesen. Bezeichnungen und Reinigungsgruppen nach dem Übernehmen kurz kontrollieren.' : ''}</div></div>
     <div class="sec-t">2 · Kunde und Objekt</div>
     ${f('avFirma', 'Firma <span class="req">*</span>', 'firma')}${f('avAdr', 'Adresse <span class="req">*</span>', 'adresse', 'Strasse, PLZ Ort')}
     <div class="frow">${f('avNr', 'Vertrags- / Objektnummer <span class="req">*</span>', 'objNr')}${f('avKo', 'Ansprechperson (Unterzeichner)', 'kontakt')}</div>${f('avMail', 'E-Mail des Kunden', 'email', 'optional')}` : ''}
@@ -3986,7 +4132,17 @@ async function avcPdf(o, d) {
   const r = await beApi('/api/pdf', { method: 'POST', body: JSON.stringify({ av: avcData(o, d) }) });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'PDF ' + r.status); }
   const doc = await window.PDFLib.PDFDocument.load(new Uint8Array(await r.arrayBuffer()));
-  if (o.rooms.length) { const lv = await buildLvPdf(o, 'de'); (await doc.copyPages(lv, lv.getPageIndices())).forEach(p => doc.addPage(p)); }
+  if (o.rooms.length) {
+    /* Raumbuch, Leistungsverzeichnis und Legende im neuen Layout (Server); nur wenn das nicht geht, das bisherige Tabellenlayout */
+    let lv = null;
+    try {
+      const dd = Object.assign(uhDocData(o, ''), { mode: 'av', nrTxt: String(d.ref || o.nr || ''), firma: d.firma || custOf(o).firma || '', vbTxt: avDate(d.vb) || '', pageStart: doc.getPageCount() + 1, plans: [], logo: '' });
+      const r2 = await beApi('/api/pdf', { method: 'POST', body: JSON.stringify({ d: dd }) });
+      if (!r2.ok) { const j = await r2.json().catch(() => ({})); throw new Error(j.error || 'PDF ' + r2.status); }
+      lv = await window.PDFLib.PDFDocument.load(new Uint8Array(await r2.arrayBuffer()));
+    } catch (e) { console.error('Leistungsverzeichnis im neuen Layout', e); toast('Neues Layout nicht verfügbar (' + String(e && e.message || e).slice(0, 120) + '). Leistungsverzeichnis im bisherigen Layout angehängt.', 'warning'); lv = await buildLvPdf(o, 'de'); }
+    (await doc.copyPages(lv, lv.getPageIndices())).forEach(p => doc.addPage(p));
+  }
   return await doc.save({ useObjectStreams: true });
 }
 

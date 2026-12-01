@@ -10,6 +10,8 @@ const chfU = v => 'CHF ' + n2(v);
 const ic = k => '<div class="ic">' + (A.ICO[k] || '') + '</div>';
 const tbl = (cols, rows, cls) => '<table class="pr cp' + (cls ? ' ' + cls : '') + '"><colgroup>' + cols.map(w => w ? '<col style="width:' + w + 'mm">' : '<col>').join('') + '</colgroup><thead><tr>' + rows[0].map(x => '<th' + (String(x).startsWith('#') ? ' class="num"' : '') + '>' + String(x).replace(/^#/, '') + '</th>').join('') + '</tr></thead><tbody>' + rows.slice(1).map(r => '<tr>' + r.map((x, i) => '<td' + (rows[0][i] && String(rows[0][i]).startsWith('#') ? ' class="num"' : '') + (i > 0 ? ' style="font-weight:normal"' : '') + '>' + x + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
 const D = window.D, MODE = D.mode || 'offer';
+/* Betriebsart 'av' (Anpassungsvertrag): nur Raumbuch, Leistungsverzeichnis und Legende, Seitenzählung ab D.pageStart */
+const AV = MODE === 'av', DOCL = AV ? 'Anpassungsvertrag' : 'Offerte';
 
 /* Wortwahl je Betriebsart */
 const ART = {
@@ -40,7 +42,7 @@ const annU = D.annUrl || 'https://offertplattform-uh.vercel.app';
 const KICK = !!D.kick;
 
 /* ---------- Seitenrahmen ---------- */
-const page = (body, n, ch) => '<section class="pg" style="background:#fff url(' + A.LH + ') 0 0/100% 100% no-repeat"><div class="hd"><div class="m"><b>' + String(n).padStart(2, '0') + '&nbsp;&nbsp;' + e(ch) + '</b><br>Offerte ' + e(D.nrTxt) + ' · ' + e(D.firma) + '</div></div>' + body + '<div class="isonew">' + A.BADGES.map(s => '<div>' + s + '</div>').join('') + '</div></section>';
+const page = (body, n, ch) => '<section class="pg" style="background:#fff url(' + A.LH + ') 0 0/100% 100% no-repeat"><div class="hd"><div class="m"><b>' + String(n).padStart(2, '0') + '&nbsp;&nbsp;' + e(ch) + '</b><br>' + DOCL + ' ' + e(D.nrTxt) + ' · ' + e(D.firma) + '</div></div>' + body + '<div class="isonew">' + A.BADGES.map(s => '<div>' + s + '</div>').join('') + '</div></section>';
 
 /* ---------- Titelblatt ---------- */
 function logoCard() {
@@ -89,10 +91,13 @@ const AREA = 210;   /* nutzbare Höhe im Inhaltsbereich in mm */
 
 /* ---------- Raumbuch (wie heute: Bezeichnung, Nr, Boden, Dispo, Fläche, Gruppe, Std./Jahr), läuft über Seiten weiter ---------- */
 function raumbuchPages(intro, cont, outro) {
-  const head = '<table class="rbt"><colgroup><col><col style="width:10mm"><col style="width:20mm"><col style="width:11mm"><col style="width:15mm"><col style="width:50mm"><col style="width:16mm"></colgroup><thead><tr><th>Bezeichnung</th><th>Nr</th><th>Bodenbelag</th><th>Dispo</th><th class="num">Fläche m²</th><th>Reinigungsgruppe</th><th class="num">Std./Jahr</th></tr></thead><tbody>';
-  const rows = ['<tr class="rg0"><td colspan="6">' + e(D.objekt || D.adresse) + '</td><td class="num">' + n2(c.hours) + '</td></tr>'];
-  D.rb.forEach(fl => { if (fl.gb) { rows.push('<tr class="rgb"><td colspan="4">' + e(fl.gb) + '</td><td class="num">' + n2(fl.area) + '</td><td></td><td class="num">' + n2(fl.h) + '</td></tr>'); return; } rows.push('<tr class="rg1"><td colspan="6">' + e(fl.f) + '</td><td class="num">' + n2(fl.h) + '</td></tr>'); fl.rooms.forEach(r => rows.push('<tr><td>' + e(r.bez) + '</td><td>' + e(r.nr) + '</td><td>' + e(r.boden) + '</td><td>' + e(r.dispo) + '</td><td class="num">' + n2(r.fl) + '</td><td>' + e((r.g + ' ' + (r.gn || '')).trim()) + '</td><td class="num">' + n2(r.h) + '</td></tr>')); });
-  rows.push('<tr class="rgt"><td colspan="4">Total</td><td class="num">' + n2(c.area) + '</td><td></td><td class="num">' + n2(c.hours) + '</td></tr>');
+  /* Ohne erfasste Flächen (z. B. Übernahme aus dem alten System) entfallen die Spalten Fläche und Std./Jahr */
+  const FF = !AV || (+c.area || 0) > 0, HH = !AV || (+c.hours || 0) > 0, NC = 4 + (FF ? 1 : 0) + 1;
+  const fc = v => FF ? '<td class="num">' + v + '</td>' : '', hc = v => HH ? '<td class="num">' + v + '</td>' : '';
+  const head = '<table class="rbt"><colgroup><col><col style="width:10mm"><col style="width:20mm"><col style="width:11mm">' + (FF ? '<col style="width:15mm">' : '') + '<col style="width:' + (HH ? 50 : 62) + 'mm">' + (HH ? '<col style="width:16mm">' : '') + '</colgroup><thead><tr><th>Bezeichnung</th><th>Nr</th><th>Bodenbelag</th><th>Dispo</th>' + (FF ? '<th class="num">Fläche m²</th>' : '') + '<th>Reinigungsgruppe</th>' + (HH ? '<th class="num">Std./Jahr</th>' : '') + '</tr></thead><tbody>';
+  const rows = ['<tr class="rg0"><td colspan="' + NC + '">' + e(D.objekt || D.adresse) + '</td>' + hc(n2(c.hours)) + '</tr>'];
+  D.rb.forEach(fl => { if (fl.gb) { rows.push('<tr class="rgb"><td colspan="4">' + e(fl.gb) + '</td>' + fc(n2(fl.area)) + '<td></td>' + hc(n2(fl.h)) + '</tr>'); return; } rows.push('<tr class="rg1"><td colspan="' + NC + '">' + e(fl.f) + '</td>' + hc(n2(fl.h)) + '</tr>'); fl.rooms.forEach(r => rows.push('<tr><td>' + e(r.bez) + '</td><td>' + e(r.nr) + '</td><td>' + e(r.boden) + '</td><td>' + e(r.dispo) + '</td>' + fc(n2(r.fl)) + '<td>' + e((r.g + ' ' + (r.gn || '')).trim()) + '</td>' + hc(n2(r.h)) + '</tr>')); });
+  if (FF || HH) rows.push('<tr class="rgt"><td colspan="4">Total</td>' + fc(n2(c.area)) + '<td></td>' + hc(n2(c.hours)) + '</tr>');
   const tblH = rs => head + rs.join('') + '</tbody></table>';
   const pages = []; let cur = [], i = 0, pre = intro;
   while (i < rows.length) {
@@ -200,9 +205,9 @@ const sonderRows = (SD.length ? SD : [{ n: 'Sonderleistungen', mode: 'auf' }]).m
 P('Preise', '<div class="eb">Preise</div><h1 style="font-size:20pt;margin-bottom:1.5mm">Preise</h1><p class="note" style="margin:0 0 3mm">Alle Preise in CHF, exkl. 8.1 % MwSt. Preisbindung für ' + PBW + '.</p>' + priceMain
   + '<div class="pb"><h2>Grundreinigungen / Sonderleistungen</h2>' + tbl([0, 30, 36, 34], [['Position', 'Fläche / Menge', 'Einheitspreis', '#Total (exkl. MwSt.)']].concat(sonderRows)) + '<p class="note" style="margin-top:1.5mm">Alle Preise verstehen sich exkl. MwSt. Sonderleistungen führen wir nach schriftlicher Bestellung aus.</p></div>'
   + '<div class="pb"><h2>Preise nach Aufwand</h2>' + tbl([0, 40], [['Leistung', '#Ansatz'], ['Unterhaltsreinigung (06:00 bis 23:00 Uhr)', 'CHF 38.00 / Std.'], ['Spezialreinigung inkl. Geräte (06:00 bis 23:00 Uhr)', 'CHF 55.00 / Std.'], ['Pikettdienst', 'CHF 85.00 / Std.']]) + '</div><div class="box"><b>Verbrauchsmaterial.</b> Toilettenpapier, Papierhandtücher, Seife und Abfallsäcke liefern wir auf Wunsch zu vorteilhaften Konditionen gemäss separater Preisliste.</div>');
-raumbuchPages('<div class="eb">Raumbuch</div><h1 style="font-size:18pt;margin-bottom:2.5mm">Räume, Flächen und Frequenzen</h1><p class="note" style="margin:0 0 4mm">Grundlage für Einsatzplanung und Preis. Dispo = Reinigungen pro Woche, Std./Jahr = kalkulierte Einsatzstunden. Reinigungsgruppen und Codes sind in der Legende erklärt.</p>',
+raumbuchPages(AV ? '<div class="eb">Raumbuch</div><h1 style="font-size:18pt;margin-bottom:2.5mm">Räume und Frequenzen</h1><p class="note" style="margin:0 0 4mm">Angepasster Leistungsumfang als Bestandteil des Anpassungsvertrags' + (D.vbTxt ? ', gültig ab ' + e(D.vbTxt) : '') + '. Dispo = Reinigungen pro Woche. Reinigungsgruppen und Codes sind in der Legende erklärt.</p>' : '<div class="eb">Raumbuch</div><h1 style="font-size:18pt;margin-bottom:2.5mm">Räume, Flächen und Frequenzen</h1><p class="note" style="margin:0 0 4mm">Grundlage für Einsatzplanung und Preis. Dispo = Reinigungen pro Woche, Std./Jahr = kalkulierte Einsatzstunden. Reinigungsgruppen und Codes sind in der Legende erklärt.</p>',
   '<div class="eb" style="margin-bottom:4mm">Raumbuch · Fortsetzung</div>',
-  '<div class="box" style="margin-top:6mm"><b>Reinigungszeiten.</b> ' + e([tage, zeit].filter(Boolean).join(' ') || 'Nach Vereinbarung') + '. Änderungen der Nutzung oder Flächen passen wir gemeinsam mit Ihnen an.</div>').forEach(h => P('Raumbuch', h));
+  AV ? '' : '<div class="box" style="margin-top:6mm"><b>Reinigungszeiten.</b> ' + e([tage, zeit].filter(Boolean).join(' ') || 'Nach Vereinbarung') + '. Änderungen der Nutzung oder Flächen passen wir gemeinsam mit Ihnen an.</div>').forEach(h => P('Raumbuch', h));
 lvPages('<div class="eb">Leistungsverzeichnis</div><h1 style="font-size:17pt;margin-bottom:2.5mm">Was wir in jedem Raum erledigen</h1><p class="note" style="margin:0 0 4mm">Je Reinigungsgruppe die Leistungen nach Kategorie. Code = Häufigkeit (5x = fünfmal pro Woche, M = monatlich, B = bei Bedarf), daneben die Ausführungen pro Woche, Monat und Jahr.</p>', '<div class="eb" style="margin-bottom:4mm">Leistungsverzeichnis · Fortsetzung</div>').forEach(h => P('Leistungsverzeichnis', h));
 legendePages('<div class="eb">Legende</div><h1 style="font-size:18pt;margin-bottom:2.5mm">Codes und Begriffe</h1><p class="note" style="margin:0 0 5mm">Erklärung der im Raumbuch und Leistungsverzeichnis verwendeten Reinigungsgruppen, Dispositionspläne und Bodenbeläge.</p>', '<div class="eb" style="margin-bottom:4mm">Legende, Fortsetzung</div>').forEach(h => P('Legende', h));
 const PD = (await Promise.all((D.plans || []).map(src => new Promise(r => { const im = new Image(); im.onload = () => r({ src, w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => r(null); im.src = src; })))).filter(Boolean);
@@ -223,7 +228,8 @@ P('Auftragserteilung', '<div class="eb">Auftragserteilung</div><h1>Auftrag ertei
 const first = {}; pages.forEach(([ch], i) => { if (first[ch] == null) first[ch] = i + 3; });
 const tk = { 'Ausgangslage und Objekt': 'Ausgangslage', 'Konditionen auf einen Blick': 'Konditionen', 'Nachweise und Zertifikate': 'Nachweise', 'Start in vier Schritten': 'Start', 'Reinigungsvertrag': 'Auftragserteilung' };
 const tocH = toc.map(t => { const k = tk[t] || t; return first[k] ? '<div>' + t + '<span>' + String(first[k]).padStart(2, '0') + '</span></div>' : ''; }).join('');
-const html = cover + letter + pages.map(([ch, h], i) => page('<div class="in">' + h.replace('__TOC__', tocH).replace(/__RB__/g, first['Raumbuch']) + '</div>', i + 3, ch)).join('');
+const AVCH = ['Raumbuch', 'Leistungsverzeichnis', 'Legende'], AVP0 = Math.max(1, +D.pageStart || 2);
+const html = AV ? pages.filter(([ch]) => AVCH.includes(ch)).map(([ch, h], i) => page('<div class="in">' + h + '</div>', i + AVP0, ch)).join('') : cover + letter + pages.map(([ch, h], i) => page('<div class="in">' + h.replace('__TOC__', tocH).replace(/__RB__/g, first['Raumbuch']) + '</div>', i + 3, ch)).join('');
 document.getElementById('root').innerHTML = html;
 
 if (MEAS) MEAS.remove();
