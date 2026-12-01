@@ -2510,12 +2510,15 @@ function gebHtml(o, locked) {
   const dis = locked ? 'disabled' : '';
   const yn = `<div class="field" style="margin-bottom:8px"><label>Hat das Objekt mehrere Gebäude?</label><div class="seg">${['Nein', 'Ja'].map(v => `<label><input type="radio" name="multi" value="${v}" data-multi="1" ${(o.multi ? 'Ja' : 'Nein') === v ? 'checked' : ''} ${dis}><span>${v}</span></label>`).join('')}</div></div>`;
   if (!o.multi) return yn;
+  const pgs = gebPrices(o), pgAll = o.preisGeb ? pgs : null;
+  const pgBox = `<div class="field" style="margin:10px 0 4px"><label>Preis pro Gebäude auflisten?</label><div class="seg">${['Nein', 'Ja'].map(v => `<label><input type="radio" name="preisGeb" value="${v}" data-preisgeb="1" ${(o.preisGeb ? 'Ja' : 'Nein') === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div><span class="small muted">Ja: Die Offerte zeigt die Monatspauschale je Gebäude separat, mit Gesamttotal. Der Gesamtpreis bleibt gleich.</span>
+    ${pgAll ? `<div class="infobox" style="margin-top:8px;display:block">${pgAll.map(x => `<div style="display:flex;justify-content:space-between;gap:12px"><span>${esc(x.n)} · ${fmtN(x.h, 1)} Std./Jahr</span><b>${chf(x.tot, 2)}</b></div>`).join('')}<div style="display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--cs-line);margin-top:6px;padding-top:6px"><b>Total pro Monat</b><b>${chf(pgAll.reduce((a, x) => a + x.tot, 0), 2)}</b></div></div>` : o.preisGeb ? `<div class="small muted" style="margin-top:6px">Die Aufteilung erscheint, sobald in mindestens zwei Gebäuden Räume erfasst sind.</div>` : ''}</div>`;
   const cur = o.geb.findIndex(g => g.id === UI.geb), g = o.geb[cur];
   const area = x => o.rooms.filter(r => r.geb === x.id).reduce((a, r) => a + (r.flaeche || 0), 0);
   return yn + `<div class="gebbox"><div class="chips">${o.geb.map((x, i) => { const n = o.rooms.filter(r => r.geb === x.id).length; return `<button type="button" class="chip gchip" data-act="gebSel" data-id="${x.id}" aria-pressed="${i === cur}"><b>${gebLet(i)}</b> ${esc(gebName(o, x, i))}<span class="cnt">${n}</span></button>`; }).join('')}${locked ? '' : `<button type="button" class="chip" data-act="gebAdd" style="border-style:dashed">+ Gebäude</button>`}</div>
     <div class="frow"><div class="field"><label for="gbN">Bezeichnung Gebäude ${gebLet(cur)}</label><input id="gbN" data-gn="1" value="${esc(g.n)}" placeholder="z. B. Verwaltung, Produktion, Haus 3" ${dis}></div><div class="field"><label for="gbA">Adresse / Zugang <span class="small muted">(optional)</span></label><input id="gbA" data-ga="1" value="${esc(g.a)}" placeholder="falls abweichend" ${dis}></div></div>
     <div class="gebsum small muted">Raumbuch ${esc(gebName(o, g, cur))} · ${o.rooms.filter(r => r.geb === g.id).length} Räume · ${fmtN(area(g), 1)} m²</div>
-    ${locked ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px"><button type="button" class="btn btn-s btn-sm" data-act="gebNext">${cur < o.geb.length - 1 ? 'Gebäude fertig, weiter zu ' + esc(gebName(o, o.geb[cur + 1], cur + 1)) : 'Gebäude fertig, nächstes Gebäude erfassen'} →</button>${o.geb.length > 1 ? `<button type="button" class="btn btn-sm" data-act="gebDel" style="color:var(--cs-fg-2)">Dieses Gebäude löschen</button>` : ''}</div>`}</div>`;
+    ${locked ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px"><button type="button" class="btn btn-s btn-sm" data-act="gebNext">${cur < o.geb.length - 1 ? 'Gebäude fertig, weiter zu ' + esc(gebName(o, o.geb[cur + 1], cur + 1)) : 'Gebäude fertig, nächstes Gebäude erfassen'} →</button>${o.geb.length > 1 ? `<button type="button" class="btn btn-sm" data-act="gebDel" style="color:var(--cs-fg-2)">Dieses Gebäude löschen</button>` : ''}</div>`}</div>` + pgBox;
 }
 function roomListHtml(o, grouped) {
   const floors = Object.keys(grouped).sort((a, b) => fRank(b) - fRank(a));
@@ -4546,6 +4549,7 @@ document.addEventListener('change', e => {
   if (t.dataset.rlm && o) { o.rlMode = t.value === 'custom' ? 'custom' : 'std'; if (o.rlMode === 'custom' && !o.rlOv) o.rlOv = {}; save(); renderBes(); refreshBesLive(); if (o.rlMode === 'custom') openPanel({ type: 'rl', oid: o.id }); return; }
   if (t.dataset.bst) { const o = curObj(); o.bodenStdT = t.dataset.bst === 'textil' ? 'textil' : 'hart'; save(); return; }
   if (t.dataset.bt) { const x = curRoom(); if (!x) return; x[1].bodenT = t.value === 'textil' ? 'textil' : null; save(); renderPanel(true); refreshBesLive(); return; }
+  if (t.dataset.preisgeb && o) { o.preisGeb = t.value === 'Ja'; o.upd = Date.now(); logO(o, 'Preis pro Gebäude auflisten: ' + t.value); save(); renderBes(); return; }
   if (t.dataset.multi && o) { o.multi = t.value === 'Ja'; if (o.multi) { gebFix(o); UI.geb = o.geb[0].id; } save(); renderBes(); return; }
   if (t.dataset.slr && o) { const [id, f] = t.dataset.slr.split('|'); slF(o, id).set(f, t.value); if (!id.startsWith('sx') && f === 'mode') o[id] = t.value === 'pauschal'; save(); renderBes(); return; }
   if (t.dataset.slf && o) { const [id, f] = t.dataset.slf.split('|'), g = slF(o, id); g.set(f, t.dataset.num ? num(t.value) : t.value); const e = document.getElementById('slT-' + id); if (e) { const v = id.startsWith('sx') ? slTotalX({ mode: g.get('mode') === 'm2' ? 'm2' : g.get('mode') === 'stk' ? 'stk' : 'pauschal', m2: g.get('m2'), ep: g.get('ep'), p: g.get('p'), stk: g.get('stk'), sep: g.get('sep') }) : slTotal(o, id); e.textContent = v > 0 ? chf(v) : '–'; } save(); refreshBesLive(); return; }
@@ -4714,6 +4718,17 @@ async function coverJpeg(src, ratio) {
 /* Altes Richtangebot (eigenes Modul) trägt o.richt als Objekt; die neue Richtofferte nur o.richt = true und läuft wie eine UH-Offerte */
 const isRA = o => !!(o && o.richt && typeof o.richt === 'object');
 const uhNew = (o, lang) => typeof BE_ON !== 'undefined' && BE_ON && lang !== 'en' && !isRA(o) && S.settings.uhLayout !== 'alt';
+/* Preis pro Gebäude: Monatspauschale nach kalkulierten Stunden je Gebäude aufteilen (ohne Stunden nach Fläche); die Summe bleibt exakt der Gesamtpreis */
+function gebPrices(o, c) {
+  if (!o.preisGeb || !o.multi || !(o.geb || []).length) return null;
+  c = c || objCalc(o); const gs = gebGroups(o).filter(x => x.g && x.rooms.length); if (gs.length < 2) return null;
+  const hs = gs.map(x => x.rooms.reduce((a, r) => a + roomCalc(r).hours, 0)), as = gs.map(x => x.rooms.reduce((a, r) => a + (r.flaeche || 0), 0));
+  const key = hs.reduce((a, b) => a + b, 0) > 0 ? hs : as.reduce((a, b) => a + b, 0) > 0 ? as : gs.map(() => 1), sum = key.reduce((a, b) => a + b, 0);
+  const r2 = v => Math.round(v * 100) / 100, base = r2(c.base), wash = r2(Math.max(0, c.monthly - c.base));
+  const split = tot => { let rest = tot; return key.map((k, i) => { const v = i === key.length - 1 ? r2(rest) : r2(tot * k / sum); rest -= v; return v; }); };
+  const bs = split(base), ws = split(wash);
+  return gs.map((x, i) => { const nm = String(x.g.n || '').trim(); return { n: !nm ? 'Gebäude ' + String.fromCharCode(65 + x.i) : /^\d+\s*[a-z]?$/i.test(nm) ? 'Gebäude ' + nm : nm, rooms: x.rooms.length, area: as[i], h: hs[i], base: bs[i], wash: ws[i], tot: r2(bs[i] + ws[i]) }; });
+}
 function uhDocData(o, url) {
   const cu = custOf(o), c = objCalc(o), sn = annSnap(o), seller = sellerOf(o);
   const flOf = list => [...new Set(list.map(r => r.floor))].sort((a, b) => fRank(b) - fRank(a)).map(f => { const rs = list.filter(r => r.floor === f); return { f, h: rs.reduce((a, r) => a + roomCalc(r).hours, 0), rooms: rs.map(r => ({ bez: r.bez, nr: r.nr || '', boden: bodenCode(r.boden), dispo: r.dispo, fl: r.flaeche, g: r.gruppe || '', gn: r.gruppe ? rGName(r) : '', h: roomCalc(r).hours })) }; });
@@ -4740,7 +4755,8 @@ function uhDocData(o, url) {
   const logo = med(cu.logo); const today = isoDay(TODAY), dt = o.sent || today, g6 = (() => { const d = new Date(dt + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 6); return d.toISOString().slice(0, 10); })();
   const mail = (String(seller.kontakt || '').match(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i) || [])[0] || 'unterhalt@clean-service.ch';
   const nr = o.nr || o.objNr || 'Entwurf';
-  return { mode: 'offer', nrTxt: nr + (o.rev ? ' Rev. ' + o.rev : ''), datum: dt, gueltig: g6, firma: cu.firma || '', kontakt: cu.kontakt || '', anrede: cu.anrede || '', cuStrasse: (cuS || '').trim(), cuOrt: cuR.join(',').trim(), email: cu.email || '', gruss: sn.gruss,
+  const pg = gebPrices(o, c);
+  return { pg, mode: 'offer', nrTxt: nr + (o.rev ? ' Rev. ' + o.rev : ''), datum: dt, gueltig: g6, firma: cu.firma || '', kontakt: cu.kontakt || '', anrede: cu.anrede || '', cuStrasse: (cuS || '').trim(), cuOrt: cuR.join(',').trim(), email: cu.email || '', gruss: sn.gruss,
     pby: +o.preisbindung === 2 ? 2 : 1, vertrag: o.vertrag === 'befristet' ? 'befristet' : '', von: o.vonDatum || '', bis: o.bisDatum || '', spez: o.spezielles || '', radr: o.radr || '', pers: o.personal || '', objekt: o.name || '', adresse: o.adresse || '', art: o.art || '', artBild: o.artBild || '', days, daysTxt: seq ? days[0] + '–' + days[days.length - 1] : days.join(', '), zeitTxt, zgrp: !!(zg && zg.length), zl: zg ? zg.map(x => x.d + ': ' + x.t) : [], start: sn.start || '',
     c: { annual: c.annual, monthly: c.monthly, base: c.base, hours: c.hours, area: c.area }, vars: sn.vars || [], rb, lv, used, dispo, bod,
     sonder: [...SLX.map(x => { const m = c.slm[x[0]]; return m && m.mode !== 'nein' ? { n: m.name || x[1], mode: m.mode, m2: m.m2, ep: m.ep, stk: m.stk, sep: m.sep, tot: c[x[0]] || 0, ul: m.unit.u === 'mon' ? 'pro Monat' : m.unit.u === 'and' && m.unit.t ? m.unit.t : 'pro Ausführung' } : null; }).filter(Boolean), ...c.sx.map(x => ({ n: x.n, mode: x.mode, m2: x.m2, ep: x.ep, stk: x.stk, sep: x.sep, tot: x.p, ul: x.unit.u === 'mon' ? 'pro Monat' : x.unit.u === 'and' && x.unit.t ? x.unit.t : 'pro Ausführung' }))],
