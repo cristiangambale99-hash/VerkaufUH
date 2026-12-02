@@ -1,5 +1,6 @@
 const { rpc, sendMail, settings, E, HOTEL_RT } = require('./_lib');
 const { MAIL_NF_EN } = require('./_en');
+const { MAIL_NF_DU, duSal } = require('./_du');
 const TZ = 'Europe/Zurich';
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: TZ }).format(new Date());
 const addD = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -9,6 +10,8 @@ const gaps = S => { const g = String(S.nachStufen || '7T, 14T, 5T').split(/[,;]/
 const salutation = (cu, lang) => { const n = String(cu.kontakt || '').trim().split(/\s+/).pop() || ''; if (lang === 'en') { if (cu.anrede === 'Herr' && n) return `Dear Mr ${n}`; if (cu.anrede === 'Frau' && n) return `Dear Ms ${n}`; return 'Dear Sir or Madam'; } if (cu.anrede === 'Herr' && n) return `Sehr geehrter Herr ${n}`; if (cu.anrede === 'Frau' && n) return `Sehr geehrte Frau ${n}`; return 'Sehr geehrte Damen und Herren'; };
 function mail(S, o, cu, k, closeDue) {
   const en = o.lang === 'en', pre = en ? 'mail_en_' : 'mail_';
+  /* Du-Form (o.du, nur Deutsch): eigene Texte und Anrede mit Vornamen */
+  if (o.du && !en && MAIL_NF_DU[k]) { const f = s => s.replace(/\{objekt\}/g, o.name || 'Euer Objekt').replace(/\{frist\}/g, dmy(closeDue)); return { subject: f(S['mail_du_' + k + '_b'] || MAIL_NF_DU[k].b), text: f(S['mail_du_' + k + '_t'] || MAIL_NF_DU[k].t).replace(/^(Sehr geehrte|Dear)[^\n]*/, duSal(cu)) }; }
   const b = S[pre + k + '_b'] || (en && MAIL_NF_EN[k] && MAIL_NF_EN[k].b), t = S[pre + k + '_t'] || (en && MAIL_NF_EN[k] && MAIL_NF_EN[k].t); if (!b || !t) return null;
   const fill = s => s.replace(/\{objekt\}/g, o.name || (en ? 'your property' : 'Ihr Objekt')).replace(/\{frist\}/g, dmy(closeDue));
   return { subject: fill(b), text: fill(t).replace(/^(Sehr geehrte|Dear)[^\n]*/, salutation(cu, en ? 'en' : 'de')) };
