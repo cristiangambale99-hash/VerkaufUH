@@ -155,7 +155,7 @@ async function abschluss(p, nurIntern) {
       const was = [fK && 'das Schlüsselprotokoll', fS && 'das Schadenprotokoll'].filter(Boolean).join(' und ');
       const t = `${g.anrede ? 'Guten Tag ' + g.anrede + ' ' + nameLast(g.kontakt) : 'Guten Tag'}\n\nHerzlichen Dank für das angenehme Startgespräch vom ${dLong(P.termin)}. Wie besprochen erhalten Sie im Anhang ${was} zu Ihrem Objekt ${firma}. Damit ist alles für einen reibungslosen Reinigungsstart${P.start ? ' am ' + dLong(P.start) : ''} vorbereitet.\n\nBei Fragen ist ${g.al || 'unsere Abteilungsleitung'} gerne für Sie da.\n\nFreundliche Grüsse\nClean Service Scaramuzzo AG`;
       try { await sendMail({ to: g.email.trim(), subject: `${fK && fS ? 'Schlüssel- und Schadenprotokoll' : fK ? 'Schlüsselprotokoll' : 'Schadenprotokoll'}: ${firma}`, text: t, attachments: kunde, kind: 'bt-kunde', objectId: g.id, S, copyTo: UH, replyTo: alMail });
-        out.push({ k: 'kunde', ok: true, t: `${kunde.length === 2 ? 'Schlüssel- und Schadenprotokoll' : fK ? 'Schlüsselprotokoll' : 'Schadenprotokoll'} an ${g.email.trim()} gesendet` }); }
+        out.push({ k: 'kunde', ok: true, t: `${kunde.length === 2 ? 'Schlüssel- und Schadenprotokoll' : fK ? 'Schlüsselprotokoll' : 'Schadenprotokoll'} an ${g.email.trim()} gesendet, Kopie an ${UH}` }); }
       catch (e) { out.push({ k: 'kunde', ok: false, t: 'Mail an Kunde: ' + e.message }); }
     }
   }
@@ -167,8 +167,8 @@ async function abschluss(p, nurIntern) {
     else try {
       fN = att(`Offerte_Spezialreinigung_${fn(firma)}.pdf`, await pdf(nachofferteHtml(g, items)));
       const t = `${g.anrede ? 'Guten Tag ' + g.anrede + ' ' + nameLast(g.kontakt) : 'Guten Tag'}\n\nWie beim Startgespräch besprochen, erhalten Sie im Anhang unsere Offerte für die ergänzenden Spezialreinigungen (${items.map(z => z.n).join(', ')}). Die Offerte gilt während der gesamten Vertragsdauer. Für einen Auftrag oder Fragen erreichen Sie unsere Spezialreinigungsabteilung direkt unter ${SPEZ}.\n\nFreundliche Grüsse\nClean Service Scaramuzzo AG`;
-      await sendMail({ to: g.email.trim(), subject: `Offerte Spezialreinigung: ${firma}`, text: t, attachments: [fN], kind: 'bt-offerte', objectId: g.id, S, copyTo: SPEZ, replyTo: SPEZ });
-      out.push({ k: 'offerte', ok: true, t: `Nachofferte (${chf(items.reduce((s, z) => s + (+z.total || 0), 0))}) an ${g.email.trim()} gesendet, Kopie an ${SPEZ}` });
+      await sendMail({ to: g.email.trim(), subject: `Offerte Spezialreinigung: ${firma}`, text: t, attachments: [fN], kind: 'bt-offerte', objectId: g.id, S, copyTo: [SPEZ, UH], replyTo: SPEZ });   /* Kopie an Spezialreinigung und unterhalt@ */
+      out.push({ k: 'offerte', ok: true, t: `Nachofferte (${chf(items.reduce((s, z) => s + (+z.total || 0), 0))}) an ${g.email.trim()} gesendet, Kopie an ${SPEZ} und ${UH}` });
     } catch (e) { out.push({ k: 'offerte', ok: false, t: 'Nachofferte: ' + e.message }); }
   }
 
