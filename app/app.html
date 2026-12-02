@@ -2043,9 +2043,12 @@ function objCalc(o) {
   const base = o.pauschale > 0 ? o.pauschale : calcMonthly;
   const wash = o.wasch && o.waschPreis > 0 ? +o.waschPreis : 0;      // Tücherservice, monatlich
   const slv = {}, slm = {}; SLX.forEach(x => { slv[x[0]] = slTotal(o, x[0]); slm[x[0]] = { mode: slMode(o, x[0]), m2: o[x[0] + 'M2'] > 0 ? +o[x[0] + 'M2'] : 0, ep: slEP(o, x[0]), stk: o[x[0] + 'Stk'] > 0 ? +o[x[0] + 'Stk'] : 0, sep: o[x[0] + 'StkEP'] > 0 ? +o[x[0] + 'StkEP'] : 0, name: slName(o, x[0]), unit: slUnitOf({ unit: o[x[0] + 'Unit'], ut: o[x[0] + 'UT'] }) }; }); const { fenster, glas, teppich } = slv; const sx = (o.sx || []).map(x => ({ n: (x.n || '').trim(), p: slTotalX(x), mode: x.mode === 'm2' ? 'm2' : x.mode === 'stk' ? 'stk' : 'pauschal', m2: x.m2 > 0 ? +x.m2 : 0, ep: x.ep > 0 ? +x.ep : 0, stk: x.stk > 0 ? +x.stk : 0, sep: x.sep > 0 ? +x.sep : 0, unit: slUnitOf(x) })).filter(x => x.n && x.p > 0);  // Fensterreinigung pauschal pro Ausführung (nicht im Monatsbetrag)
-  const monthly = base + wash;
+  /* Wiederkehrende Zusatzleistungen (Pauschal, Einheit «pro Monat»): gehören wie der Tücherservice zur Monatspauschale */
+  const mx = [...SLX.map(x => ({ n: slm[x[0]].name, p: slv[x[0]], mode: slm[x[0]].mode, u: slm[x[0]].unit.u })), ...sx.map(x => ({ n: x.n, p: x.p, mode: x.mode, u: x.unit.u }))].filter(x => x.mode === 'pauschal' && x.u === 'mon' && x.p > 0).map(x => ({ n: x.n, p: +x.p }));
+  const mxSum = mx.reduce((a, x) => a + x.p, 0);
+  const monthly = base + wash + mxSum;
   const mode = o.pauschale > 0 ? 'pauschale' : rhOn ? 'zeit' : einsatz ? 'einsatz' : 'flaeche';
-  return { rhOn, rhLines, proTag, tage, hours, area, areaRooms, bad, noArea, rate, wk, per, nWeek, perClean, calcPerClean, einsatz: einsatz || rhOn, mode, monthHoursWeekly, monthHoursPer, monthHours, xzH, wf: WF(), calcMonthly, base, wash, fenster, glas, teppich, slm, sx, monthly, annual: monthly * 12, perWeek: wk };
+  return { rhOn, rhLines, proTag, tage, hours, area, areaRooms, bad, noArea, rate, wk, per, nWeek, perClean, calcPerClean, einsatz: einsatz || rhOn, mode, monthHoursWeekly, monthHoursPer, monthHours, xzH, wf: WF(), calcMonthly, base, wash, mx, mxSum, fenster, glas, teppich, slm, sx, monthly, annual: monthly * 12, perWeek: wk };
 }
 const custOf = o => S.customers.find(c => c.id === o.customerId) || {};
 /* Preisvarianten: Variante 1 = Hauptpreis des Objekts, weitere Varianten von Hand (z. B. 1x und 2x pro Woche) */
@@ -4724,10 +4727,10 @@ function gebPrices(o, c) {
   c = c || objCalc(o); const gs = gebGroups(o).filter(x => x.g && x.rooms.length); if (gs.length < 2) return null;
   const hs = gs.map(x => x.rooms.reduce((a, r) => a + roomCalc(r).hours, 0)), as = gs.map(x => x.rooms.reduce((a, r) => a + (r.flaeche || 0), 0));
   const key = hs.reduce((a, b) => a + b, 0) > 0 ? hs : as.reduce((a, b) => a + b, 0) > 0 ? as : gs.map(() => 1), sum = key.reduce((a, b) => a + b, 0);
-  const r2 = v => Math.round(v * 100) / 100, base = r2(c.base), wash = r2(Math.max(0, c.monthly - c.base));
+  const r2 = v => Math.round(v * 100) / 100, base = r2(c.base), wash = r2(c.wash || 0);
   const split = tot => { let rest = tot; return key.map((k, i) => { const v = i === key.length - 1 ? r2(rest) : r2(tot * k / sum); rest -= v; return v; }); };
-  const bs = split(base), ws = split(wash);
-  return gs.map((x, i) => { const nm = String(x.g.n || '').trim(); return { n: !nm ? 'Gebäude ' + String.fromCharCode(65 + x.i) : /^\d+\s*[a-z]?$/i.test(nm) ? 'Gebäude ' + nm : nm, rooms: x.rooms.length, area: as[i], h: hs[i], base: bs[i], wash: ws[i], tot: r2(bs[i] + ws[i]) }; });
+  const bs = split(base), ws = split(wash), ms = (c.mx || []).map(x => split(r2(x.p)));
+  return gs.map((x, i) => { const nm = String(x.g.n || '').trim(); return { n: !nm ? 'Gebäude ' + String.fromCharCode(65 + x.i) : /^\d+\s*[a-z]?$/i.test(nm) ? 'Gebäude ' + nm : nm, rooms: x.rooms.length, area: as[i], h: hs[i], base: bs[i], wash: ws[i], mx: (c.mx || []).map((m, k) => ({ n: m.n, p: ms[k][i] })), tot: r2(bs[i] + ws[i] + ms.reduce((a, m) => a + m[i], 0)) }; });
 }
 function uhDocData(o, url) {
   const cu = custOf(o), c = objCalc(o), sn = annSnap(o), seller = sellerOf(o);
@@ -4756,10 +4759,10 @@ function uhDocData(o, url) {
   const mail = (String(seller.kontakt || '').match(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i) || [])[0] || 'unterhalt@clean-service.ch';
   const nr = o.nr || o.objNr || 'Entwurf';
   const pg = gebPrices(o, c);
-  return { pg, mode: 'offer', nrTxt: nr + (o.rev ? ' Rev. ' + o.rev : ''), datum: dt, gueltig: g6, firma: cu.firma || '', kontakt: cu.kontakt || '', anrede: cu.anrede || '', cuStrasse: (cuS || '').trim(), cuOrt: cuR.join(',').trim(), email: cu.email || '', gruss: sn.gruss,
+  return { pg, mx: c.mx || [], mode: 'offer', nrTxt: nr + (o.rev ? ' Rev. ' + o.rev : ''), datum: dt, gueltig: g6, firma: cu.firma || '', kontakt: cu.kontakt || '', anrede: cu.anrede || '', cuStrasse: (cuS || '').trim(), cuOrt: cuR.join(',').trim(), email: cu.email || '', gruss: sn.gruss,
     pby: +o.preisbindung === 2 ? 2 : 1, vertrag: o.vertrag === 'befristet' ? 'befristet' : '', von: o.vonDatum || '', bis: o.bisDatum || '', spez: o.spezielles || '', radr: o.radr || '', pers: o.personal || '', objekt: o.name || '', adresse: o.adresse || '', art: o.art || '', artBild: o.artBild || '', days, daysTxt: seq ? days[0] + '–' + days[days.length - 1] : days.join(', '), zeitTxt, zgrp: !!(zg && zg.length), zl: zg ? zg.map(x => x.d + ': ' + x.t) : [], start: sn.start || '',
     c: { annual: c.annual, monthly: c.monthly, base: c.base, hours: c.hours, area: c.area }, vars: sn.vars || [], rb, lv, used, dispo, bod,
-    sonder: [...SLX.map(x => { const m = c.slm[x[0]]; return m && m.mode !== 'nein' ? { n: m.name || x[1], mode: m.mode, m2: m.m2, ep: m.ep, stk: m.stk, sep: m.sep, tot: c[x[0]] || 0, ul: m.unit.u === 'mon' ? 'pro Monat' : m.unit.u === 'and' && m.unit.t ? m.unit.t : 'pro Ausführung' } : null; }).filter(Boolean), ...c.sx.map(x => ({ n: x.n, mode: x.mode, m2: x.m2, ep: x.ep, stk: x.stk, sep: x.sep, tot: x.p, ul: x.unit.u === 'mon' ? 'pro Monat' : x.unit.u === 'and' && x.unit.t ? x.unit.t : 'pro Ausführung' }))],
+    sonder: [...SLX.map(x => { const m = c.slm[x[0]]; return m && m.mode !== 'nein' && !(m.mode === 'pauschal' && m.unit.u === 'mon' && c[x[0]] > 0) ? { n: m.name || x[1], mode: m.mode, m2: m.m2, ep: m.ep, stk: m.stk, sep: m.sep, tot: c[x[0]] || 0, ul: m.unit.u === 'mon' ? 'pro Monat' : m.unit.u === 'and' && m.unit.t ? m.unit.t : 'pro Ausführung' } : null; }).filter(Boolean), ...c.sx.filter(x => !(x.mode === 'pauschal' && x.unit.u === 'mon')).map(x => ({ n: x.n, mode: x.mode, m2: x.m2, ep: x.ep, stk: x.stk, sep: x.sep, tot: x.p, ul: x.unit.u === 'mon' ? 'pro Monat' : x.unit.u === 'and' && x.unit.t ? x.unit.t : 'pro Ausführung' }))],
     ap: { name: seller.name || 'Clean Service Scaramuzzo AG', rolle: seller.rolle || (/Scaramuzzo/.test(seller.name || '') ? 'Inhaber und Geschäftsführer' : 'Verkauf'), mail }, ol: String(o.objektleiter || '').trim() || annCfg().calName, olX: String(o.objektleiterX || '').trim(), adm: String(o.sachbearbeiter || '').trim() || 'Sebastian Hidegh', admX: String(o.sachbearbeiterX || '').trim(), gf: String(o.gf || '').trim() || 'Mirco Scaramuzzo', gfX: String(o.gfX || '').trim(), refs: (o.refs || []).map(r => ({ k: r.k, s: r.s || '' })),
     plans: (() => { let tot = 0; return (o.skizze || []).map(med).filter(x => x && x.startsWith('data:image')).filter(x => (tot += x.length) < 3200000).slice(0, 8); })(), logoBg: lbgHex(cu.logoBg), logo: logo && logo.startsWith('data:image') && logo.length < 1500000 ? logo : '', annUrl: url || '', kick: annKick(), rate: +(o.rate || S.settings.rate || 38), agbUrl: S.settings.uhAgbUrl || 'https://offertplattform-uh.vercel.app/agb/AGB-Unterhaltsreinigung.pdf' };
 }
