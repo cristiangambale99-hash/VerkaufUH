@@ -46,14 +46,14 @@ async function msToken() {
   msTok = { t: j.access_token, exp: Date.now() + (j.expires_in || 3000) * 1000 }; return msTok.t;
 }
 const addrOf = s => { const m = /<([^>]+)>/.exec(String(s || '')); return (m ? m[1] : String(s || '')).trim(); };
-async function msSend({ from, to, bcc, replyTo, subject, html, attachments }) {
+async function msSend({ from, to, cc, bcc, replyTo, subject, html, attachments }) {
   const tok = await msToken(), G = MS_G() + '/users/' + encodeURIComponent(addrOf(from));
   const H = { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' };
   const rec = a => ({ emailAddress: { address: a } });
   const small = [], big = [];
   (attachments || []).forEach(a => { const size = Math.floor(String(a.content).length * 3 / 4); (size > 2500000 ? big : small).push(Object.assign({}, a, { size })); });
   const fa = a => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.filename, contentType: a.content_type || (/\.pdf$/i.test(a.filename) ? 'application/pdf' : 'application/octet-stream'), contentBytes: a.content, isInline: !!a.content_id, contentId: a.content_id || undefined });
-  const msg = { subject, body: { contentType: 'HTML', content: html }, toRecipients: to.map(rec), bccRecipients: (bcc || []).map(rec), replyTo: replyTo ? [rec(addrOf(replyTo))] : [], attachments: small.map(fa) };
+  const msg = { subject, body: { contentType: 'HTML', content: html }, toRecipients: to.map(rec), ccRecipients: (cc || []).map(rec), bccRecipients: (bcc || []).map(rec), replyTo: replyTo ? [rec(addrOf(replyTo))] : [], attachments: small.map(fa) };
   if (!big.length) {
     const r = await fetch(G + '/sendMail', { method: 'POST', headers: H, body: JSON.stringify({ message: msg, saveToSentItems: true }) });
     if (!r.ok) throw new Error('Microsoft-Versand: ' + r.status + ' ' + (await r.text()).slice(0, 200));
@@ -97,13 +97,15 @@ async function sendMail({ to, subject, text, attachments, kind, objectId, S, lan
   const k = String(kind || ''), copy = nocopy ? false : /^cal/.test(k) ? S.bccBes !== 'nein' : /^(nf\d|re6)/.test(k) ? S.bccNach !== 'nein' : true;
   const payload = { from: FROM, to: Array.isArray(to) ? to : [to], reply_to: RT, subject, html, text: plain + sigText(S, lang, FROM) };
   if (copy) payload.bcc = copyTo ? [].concat(copyTo) : [RT];   /* Kopie: Hotelofferten an hotelservice@, sonst an die Antwortadresse */
+  /* Anpassungsvertrag an den Kunden (Versand, Nachfassung, Bestätigung): unterhalt@ steht sichtbar im Cc statt in der Blindkopie */
+  if (/^(av|avnf\d|av-sign)$/.test(k)) { const ca = addrOf(RT), low = x => addrOf(x).toLowerCase(); if (ca && !payload.to.some(x => low(x) === ca.toLowerCase())) { payload.cc = [ca]; if (payload.bcc) { payload.bcc = payload.bcc.filter(x => low(x) !== ca.toLowerCase()); if (!payload.bcc.length) delete payload.bcc; } } }
   const att = (attachments && attachments.length ? attachments.slice() : []); if (inl) att.push(inl);
   if (att.length) payload.attachments = att;
   let id = null, status = 'ok', err = null;
   /* Bevorzugt Microsoft 365 (landet zuverlässig im Posteingang). Klappt das nicht, geht die Mail wie bisher über Resend raus. */
   if (MS_ON()) {
-    try { try { id = await msSend({ from: FROM, to: payload.to, bcc: payload.bcc, replyTo: RT, subject, html, attachments: att }); }
-      catch (e1) { if (FROM === E.MAIL_FROM) throw e1; console.error('Absender ' + FROM + ' nicht möglich, Versand über Standardpostfach', e1.message); id = await msSend({ from: E.MAIL_FROM, to: payload.to, bcc: payload.bcc, replyTo: RT, subject, html, attachments: att }); }
+    try { try { id = await msSend({ from: FROM, to: payload.to, cc: payload.cc, bcc: payload.bcc, replyTo: RT, subject, html, attachments: att }); }
+      catch (e1) { if (FROM === E.MAIL_FROM) throw e1; console.error('Absender ' + FROM + ' nicht möglich, Versand über Standardpostfach', e1.message); id = await msSend({ from: E.MAIL_FROM, to: payload.to, cc: payload.cc, bcc: payload.bcc, replyTo: RT, subject, html, attachments: att }); }
       try { await rpc('api_mail_log', { p_kind: kind || '', p_object: objectId || '', p_to: [].concat(to).join(', '), p_subject: subject, p_resend: id, p_status: 'ok', p_error: 'via Microsoft 365' }); } catch (e) {}
       return id;
     } catch (e) { err = String(e.message || e); try { await rpc('api_mail_log', { p_kind: kind || '', p_object: objectId || '', p_to: [].concat(to).join(', '), p_subject: subject, p_resend: null, p_status: 'ms-fehler', p_error: err.slice(0, 300) }); } catch (e2) {} err = null; }

@@ -112,6 +112,12 @@ module.exports = async (req, res) => {
           else if (dry) out.push({ nr: o.nr, k, dry: true, an: to });
           else { const m = avMail(o, cu, k); try { await sendMail({ to, subject: m.subject, text: m.text, kind: k, objectId: o.id, S, lang: 'de' }); av.nf = done + 1; av.nfDates = [...nfd, T]; log(`${av.nf}. Nachfassung zum Anpassungsvertrag automatisch gesendet an ${to}`); out.push({ nr: o.nr, k, gesendet: to }); } catch (e) { out.push({ nr: o.nr, k, fehler: e.message }); } }
         }
+        /* Auch auf die zweite Nachfassung keine Reaktion: nach der Frist (Standard 5 Tage) Meldung an unterhalt@ */
+        if (done >= 2 && !av.nfIntern && addD(nfd[1] || T, g[2]) <= T) {
+          const it = String(E.MAIL_REPLY_TO || 'unterhalt@clean-service.ch').replace(/^.*<([^>]+)>.*$/, '$1'), nr = (av.draft && av.draft.ref) || av.ref || o.nr || '';
+          if (dry) out.push({ nr: o.nr, k: 'avnf-intern', dry: true, an: it });
+          else { try { await sendMail({ to: it, subject: `Keine Reaktion: Anpassungsvertrag ${nr} · ${cu.firma || ''}`, text: `Guten Tag\n\n${cu.firma || 'Der Kunde'} hat auf den Anpassungsvertrag ${nr} auch nach der zweiten Nachfassung nicht reagiert. Der Vertrag ist noch nicht unterzeichnet.\n\nGesendet am ${dmy(av.sent.at)} an ${to || '–'}\n1. Nachfassung am ${dmy(nfd[0])}\n2. Nachfassung am ${dmy(nfd[1])}${av.draft && /^\d{4}-\d\d-\d\d$/.test(av.draft.vb || '') ? '\nVorgesehener Beginn: ' + dmy(av.draft.vb) : ''}\n\nBitte den Kunden anrufen und klären, ob die Anpassung noch gewünscht ist. Es gehen keine weiteren automatischen Erinnerungen raus.\n\n[[BTN:Link zur Unterschrift öffnen|${av.sign.url}|Derselbe Link, den der Kunde erhalten hat.]]`, kind: 'avnf-intern', objectId: o.id, S, lang: 'de', nocopy: true }); av.nfIntern = T; log(`Keine Reaktion auf den Anpassungsvertrag: Meldung an ${it} gesendet`); out.push({ nr: o.nr, k: 'avnf-intern', gesendet: it }); } catch (e) { out.push({ nr: o.nr, k: 'avnf-intern', fehler: e.message }); } }
+        }
       }
       if (changed && !dry) await rpc('api_doc_put', { p_path: 'objects/' + o.id, p_data: o });
     }

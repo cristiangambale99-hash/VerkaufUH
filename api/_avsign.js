@@ -92,7 +92,7 @@ async function pub(b, req, res) {
     const pdf = await signedPdf(s, r, orig.buf);
     await O.putAsset('avs-signed-' + key, 'application/pdf', pdf);
     await putJson('avs-res-' + key, r);
-    const pubR = { at: now.day, atTxt: now.txt, name, funktion, email, ref, pdf: urlOf(key) + '/vertrag' };
+    const pubR = { at: now.day, atTxt: now.txt, name, funktion, email, ref, pdf: urlOf(key) + '/vertrag', tot: +s.tot || 0, vbTxt: s.vbTxt || '' };
     /* 2. Kundenchat: Info in drei Sprachen und das Leistungsverzeichnis ohne Preise (DE, ES, PT) */
     let bk = { sent: [], errors: ['Kein Kundenchat hinterlegt'] };
     if (s.chat && s.chat.id) {
@@ -123,7 +123,7 @@ async function pub(b, req, res) {
     try { await sendMail({ to, subject: 'Ihr Anpassungsvertrag · ' + (s.nr || ''), text: kText, kind: 'av-sign', objectId: s.objId, attachments: att, lang: 'de' }); } catch (e) { console.error('avsign mail kunde', e && e.message); }
     const intern = [E.MAIL_REPLY_TO ? String(E.MAIL_REPLY_TO).replace(/^.*<([^>]+)>.*$/, '$1') : 'unterhalt@clean-service.ch'].filter(isMail);
     const bkTxt = !(s.chat && s.chat.id) ? 'Kundenchat: Es war kein Chat hinterlegt. Bitte das Team von Hand informieren.' : bk.errors.length ? `Kundenchat «${bk.chat}»: Nicht alles kam an. Bitte prüfen und das Team bei Bedarf von Hand informieren.\nFehler: ${bk.errors.join(' | ')}` : `Kundenchat «${bk.chat}»: Die Info an das Team und das Leistungsverzeichnis in Deutsch, Spanisch und Portugiesisch sind gesendet.`;
-    const iText = `Guten Tag\n\nDer Anpassungsvertrag ${s.nr || ''} für ${s.firma || ''} wurde soeben online unterzeichnet. Der unterschriebene Vertrag ist angehängt und beim Kunden.\n\nUnterschrieben von: ${name}${funktion ? ', ' + funktion : ''} (${email})\nGültig ab: ${s.vbTxt || '–'}\nNeue Monatspauschale: CHF ${chf(s.tot)} exkl. MwSt.${s.aend ? '\n\nÄnderungen:\n' + s.aend : ''}\n\n${bkTxt}\n\nBitte die neue Pauschale ab dem Gültigkeitsdatum in der Verrechnung anpassen.`;
+    const iText = `Guten Tag\n\nDer Anpassungsvertrag ${s.nr || ''} für ${s.firma || ''} wurde soeben online unterzeichnet. Der unterschriebene Vertrag ist angehängt und beim Kunden.\n\nUnterschrieben von: ${name}${funktion ? ', ' + funktion : ''} (${email})\nGültig ab: ${s.vbTxt || '–'}\nNeue Monatspauschale: CHF ${chf(s.tot)} exkl. MwSt.${s.aend ? '\n\nÄnderungen:\n' + s.aend : ''}\n\n${bkTxt}\n\nAufgabe für das Admin-Team Unterhaltsreinigung: Bitte die neue Monatspauschale ab dem Gültigkeitsdatum in Aduna für die Fakturierung anpassen.`;
     try { await sendMail({ to: intern, subject: `Anpassungsvertrag unterzeichnet: ${s.nr || ''} · ${s.firma || ''}`, text: iText, kind: 'av-sign-intern', objectId: s.objId, attachments: att, lang: 'de', nocopy: true }); } catch (e) { console.error('avsign mail intern', e && e.message); }
     try { await require('./_push').notify('uh', { title: 'Anpassungsvertrag unterzeichnet', body: `${s.firma || 'Kunde'} · ${s.nr || ''}`, url: '/', tag: 'av-' + key }); } catch (e) {}
     return res.status(200).json({ ok: true, ref, name: name + (funktion ? ', ' + funktion : ''), atTxt: now.txt });

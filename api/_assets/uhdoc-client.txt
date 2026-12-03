@@ -11,7 +11,8 @@ const ic = k => '<div class="ic">' + (A.ICO[k] || '') + '</div>';
 const tbl = (cols, rows, cls) => '<table class="pr cp' + (cls ? ' ' + cls : '') + '"><colgroup>' + cols.map(w => w ? '<col style="width:' + w + 'mm">' : '<col>').join('') + '</colgroup><thead><tr>' + rows[0].map(x => '<th' + (String(x).startsWith('#') ? ' class="num"' : '') + '>' + String(x).replace(/^#/, '') + '</th>').join('') + '</tr></thead><tbody>' + rows.slice(1).map(r => '<tr>' + r.map((x, i) => '<td' + (rows[0][i] && String(rows[0][i]).startsWith('#') ? ' class="num"' : '') + (i > 0 ? ' style="font-weight:normal"' : '') + '>' + x + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
 const D = window.D, MODE = D.mode || 'offer';
 /* Betriebsart 'av' (Anpassungsvertrag): nur Raumbuch, Leistungsverzeichnis und Legende, Seitenzählung ab D.pageStart */
-const AV = MODE === 'av', DOCL = AV ? 'Anpassungsvertrag' : 'Offerte';
+/* LVM: Leistungsverzeichnis für das Reinigungsteam (ohne Preise und Stunden), Beschriftungen in D.tx je Sprache */
+const LVM = MODE === 'lv', AV = MODE === 'av' || LVM, X = (k, d) => (D.tx && D.tx[k]) || d, DOCL = LVM ? X('doc', 'Leistungsverzeichnis') : AV ? 'Anpassungsvertrag' : 'Offerte';
 /* Anpassungsvertrag: Markierung für Neues und Geändertes (vor dem Ausmessen laden, damit die Seitenaufteilung stimmt) */
 if (AV) { const st = document.createElement('style'); st.textContent = '.doc .avb{display:inline-block;font-size:5.8pt;letter-spacing:.08em;color:#1B7A66;background:#CFEDE5;border-radius:2pt;padding:.2mm 1.2mm;font-weight:bold;white-space:nowrap;vertical-align:.3mm}.doc .avb.c{color:#1B6F80;background:#DCEBF0}.doc .avb.x{color:#9A3A48;background:#F8DDE2}.doc .avk{display:grid;grid-template-columns:repeat(4,1fr);gap:2.5mm;margin:1mm 0 5mm}.doc .avk div{border:.6pt solid #D5E6E8;border-radius:2.4mm;padding:3mm 3.4mm}.doc .avk div.on{background:#EEF7F8;border-color:#BFDFE2}.doc .avk b{display:block;font-family:Figtree,sans-serif;font-weight:300;font-size:19pt;line-height:1.05;color:#1B8384}.doc .avk span{display:block;font-size:7.4pt;line-height:1.35;margin-top:1.2mm;color:#767676}.doc .avt{width:100%;border-collapse:collapse;table-layout:fixed}.doc .avt th{text-align:left;font-family:Figtree,sans-serif;font-weight:600;font-size:6.6pt;letter-spacing:.1em;text-transform:uppercase;color:#1B8384;border-bottom:1pt solid #1B8384;padding:1.6mm 2mm}.doc .avt td{padding:1.9mm 2mm;border-bottom:.5pt solid #DCEBEE;font-size:8.6pt;vertical-align:top}.doc .avt td:last-child,.doc .avt th:last-child{text-align:right}.doc .avt tr.fl td{background:#EEF7F8;font-weight:bold;color:#1B6F70;text-align:left}.doc .avt tr.x td{color:#6b5a5d}'; document.head.appendChild(st); }
 
@@ -46,7 +47,7 @@ const annU = D.annUrl || 'https://offertplattform-uh.vercel.app';
 const KICK = !!D.kick;
 
 /* ---------- Seitenrahmen ---------- */
-const page = (body, n, ch) => '<section class="pg" style="background:#fff url(' + A.LH + ') 0 0/100% 100% no-repeat"><div class="hd"><div class="m"><b>' + String(n).padStart(2, '0') + '&nbsp;&nbsp;' + e(ch) + '</b><br>' + DOCL + ' ' + e(D.nrTxt) + ' · ' + e(D.firma) + '</div></div>' + body + '<div class="isonew">' + A.BADGES.map(s => '<div>' + s + '</div>').join('') + '</div></section>';
+const page = (body, n, ch) => '<section class="pg" style="background:#fff url(' + A.LH + ') 0 0/100% 100% no-repeat"><div class="hd"><div class="m"><b>' + String(n).padStart(2, '0') + '&nbsp;&nbsp;' + e(X('ch_' + ch, ch)) + '</b><br>' + e(DOCL) + ' ' + e(D.nrTxt) + ' · ' + e(D.firma) + '</div></div>' + body + '<div class="isonew">' + A.BADGES.map(s => '<div>' + s + '</div>').join('') + '</div></section>';
 
 /* ---------- Titelblatt ---------- */
 function logoCard() {
@@ -96,12 +97,12 @@ const AREA = 210;   /* nutzbare Höhe im Inhaltsbereich in mm */
 /* ---------- Raumbuch (wie heute: Bezeichnung, Nr, Boden, Dispo, Fläche, Gruppe, Std./Jahr), läuft über Seiten weiter ---------- */
 function raumbuchPages(intro, cont, outro) {
   /* Ohne erfasste Flächen (z. B. Übernahme aus dem alten System) entfallen die Spalten Fläche und Std./Jahr */
-  const FF = !AV || (+c.area || 0) > 0, HH = !AV || (+c.hours || 0) > 0, NC = 4 + (FF ? 1 : 0) + 1;
+  const FF = !AV || (+c.area || 0) > 0, HH = !LVM && (!AV || (+c.hours || 0) > 0), NC = 4 + (FF ? 1 : 0) + 1;
   const fc = v => FF ? '<td class="num">' + v + '</td>' : '', hc = v => HH ? '<td class="num">' + v + '</td>' : '';
-  const head = '<table class="rbt"><colgroup><col><col style="width:10mm"><col style="width:20mm"><col style="width:11mm">' + (FF ? '<col style="width:15mm">' : '') + '<col style="width:' + (HH ? 50 : 62) + 'mm">' + (HH ? '<col style="width:16mm">' : '') + '</colgroup><thead><tr><th>Bezeichnung</th><th>Nr</th><th>Bodenbelag</th><th>Dispo</th>' + (FF ? '<th class="num">Fläche m²</th>' : '') + '<th>Reinigungsgruppe</th>' + (HH ? '<th class="num">Std./Jahr</th>' : '') + '</tr></thead><tbody>';
+  const head = '<table class="rbt"><colgroup><col><col style="width:10mm"><col style="width:20mm"><col style="width:11mm">' + (FF ? '<col style="width:15mm">' : '') + '<col style="width:' + (HH ? 50 : 62) + 'mm">' + (HH ? '<col style="width:16mm">' : '') + '</colgroup><thead><tr><th>' + e(X('bez', 'Bezeichnung')) + '</th><th>' + e(X('nr', 'Nr')) + '</th><th>' + e(X('boden', 'Bodenbelag')) + '</th><th>' + e(X('dispo', 'Dispo')) + '</th>' + (FF ? '<th class="num">' + e(X('fl', 'Fläche m²')) + '</th>' : '') + '<th>' + e(X('gruppe', 'Reinigungsgruppe')) + '</th>' + (HH ? '<th class="num">Std./Jahr</th>' : '') + '</tr></thead><tbody>';
   const rows = ['<tr class="rg0"><td colspan="' + NC + '">' + e(D.objekt || D.adresse) + '</td>' + hc(n2(c.hours)) + '</tr>'];
   D.rb.forEach(fl => { if (fl.gb) { rows.push('<tr class="rgb"><td colspan="4">' + e(fl.gb) + '</td>' + fc(n2(fl.area)) + '<td></td>' + hc(n2(fl.h)) + '</tr>'); return; } rows.push('<tr class="rg1"><td colspan="' + NC + '">' + e(fl.f) + '</td>' + hc(n2(fl.h)) + '</tr>'); fl.rooms.forEach(r => rows.push('<tr><td>' + e(r.bez) + '</td><td>' + e(r.nr) + '</td><td>' + e(r.boden) + '</td><td>' + e(r.dispo) + '</td>' + fc(n2(r.fl)) + '<td>' + e((r.g + ' ' + (r.gn || '')).trim()) + '</td>' + hc(n2(r.h)) + '</tr>')); });
-  if (FF || HH) rows.push('<tr class="rgt"><td colspan="4">Total</td>' + fc(n2(c.area)) + '<td></td>' + hc(n2(c.hours)) + '</tr>');
+  if (FF || HH) rows.push('<tr class="rgt"><td colspan="4">' + e(X('total', 'Total')) + '</td>' + fc(n2(c.area)) + '<td></td>' + hc(n2(c.hours)) + '</tr>');
   const tblH = rs => head + rs.join('') + '</tbody></table>';
   const pages = []; let cur = [], i = 0, pre = intro;
   while (i < rows.length) {
@@ -116,9 +117,9 @@ function raumbuchPages(intro, cont, outro) {
 
 /* ---------- Leistungsverzeichnis: je Reinigungsgruppe ein Block, zweispaltig, läuft über Spalten und Seiten weiter ---------- */
 function lvPages(intro, cont) {
-  const ch = '<div class="ch"><span>Kategorie, Eintrag</span><span>Code</span><span>Wo</span><span>Mt</span><span>J</span></div>';
+  const ch = '<div class="ch"><span>' + e(X('colA', 'Kategorie, Eintrag')) + '</span><span>' + e(X('codeS', X('code', 'Code'))) + '</span><span>' + e(X('wo', 'Wo')) + '</span><span>' + e(X('mt', 'Mt')) + '</span><span>' + e(X('j', 'J')) + '</span></div>';
   const hgt = h => meas('<div class="alv1">' + h + '</div>', 75);
-  const B = D.lv.map(b => { const hd = cn => '<div class="bh">' + e(b.g + '  ' + b.nm) + (cn ? ' <i>Fortsetzung</i>' : '') + '</div>' + ch; const rows = []; let last = '';
+  const B = D.lv.map(b => { const hd = cn => '<div class="bh">' + e(b.g + '  ' + b.nm) + (cn ? ' <i>' + e(X('cont', 'Fortsetzung')) + '</i>' : '') + '</div>' + ch; const rows = []; let last = '';
     b.ts.forEach(x => { if (x.cat !== last) { rows.push({ html: '<div class="k">' + e(x.cat) + '</div>' }); last = x.cat; } rows.push({ html: '<div class="r"><span><i>✓</i>' + e(x.name).replace(/\//g, '/&#8203;') + '</span><span>' + e(x.code) + '</span><span>' + x.f[0] + '</span><span>' + x.f[1] + '</span><span>' + x.f[2] + '</span></div>' }); });
     rows.forEach(r => r.mm = hgt(r.html)); return { h: hd(false), hc: hd(true), hmm: hgt(hd(false)), rows, tot: hgt(hd(false)) + rows.reduce((a, r) => a + r.mm, 0) }; });
   const GAP = 4, pages = []; let cols = [[]], used = 0, capNow = AREA - meas(intro);
@@ -139,11 +140,11 @@ function lvPages(intro, cont) {
   return pages.map((cs, i) => (i ? cont : intro) + '<div class="alv">' + cs.map(cc => '<div class="alv1">' + cc.join('') + '</div>').join('') + (cs.length < 2 ? '<div></div>' : '') + '</div>');
 }
 function legendePages(intro, cont) {
-  const hd = ['Code', 'Bezeichnung'];
-  const secs = [['Verwendete Reinigungsgruppen', hd, D.used.map(([a, b]) => [e(a), e(b)]), [22, 0]],
-    ['Verwendete Dispositionspläne', ['Code', 'Bezeichnung', 'Weitere Informationen'], D.dispo.map(([a, b, x]) => [e(a), e(b), e(x)]), [22, 0, 60]],
-    ['Verwendete Bodenbeläge', hd, D.bod.map(([a, b]) => [e(a), e(b)]), [22, 0]]].filter(x => x[2].length);
-  const mk = (t, h, rows, w, cn) => '<div class="lgs"><h2>' + t + (cn ? ' <i style="font-weight:400;font-size:.7em;color:#767676">Fortsetzung</i>' : '') + '</h2>' + tbl(w, [h].concat(rows)) + '</div>';
+  const hd = [X('code', 'Code'), X('bez2', 'Bezeichnung')];
+  const secs = [[X('ug', 'Verwendete Reinigungsgruppen'), hd, D.used.map(([a, b]) => [e(a), e(b)]), [22, 0]],
+    [X('ud', 'Verwendete Dispositionspläne'), [X('code', 'Code'), X('bez2', 'Bezeichnung'), X('info', 'Weitere Informationen')], D.dispo.map(([a, b, x]) => [e(a), e(b), e(x)]), [22, 0, 60]],
+    [X('ub', 'Verwendete Bodenbeläge'), hd, D.bod.map(([a, b]) => [e(a), e(b)]), [22, 0]]].filter(x => x[2].length);
+  const mk = (t, h, rows, w, cn) => '<div class="lgs"><h2>' + t + (cn ? ' <i style="font-weight:400;font-size:.7em;color:#767676">' + e(X('cont', 'Fortsetzung')) + '</i>' : '') + '</h2>' + tbl(w, [h].concat(rows)) + '</div>';
   const out = []; let body = '', pre = intro, cap = AREA - 6 - meas(intro);
   const flush = () => { out.push(pre + body); body = ''; pre = cont; cap = AREA - 6 - meas(cont); };
   secs.forEach(([t, h, all, w]) => {
@@ -216,7 +217,7 @@ P('Preise', '<div class="eb">Preise</div><h1 style="font-size:20pt;margin-bottom
   + (PG ? '__PGSPLIT__' : '') + '<div class="pb"><h2>Grundreinigungen / Sonderleistungen</h2>' + tbl([0, 30, 36, 34], [['Position', 'Fläche / Menge', 'Einheitspreis', '#Total (exkl. MwSt.)']].concat(sonderRows)) + '<p class="note" style="margin-top:1.5mm">Alle Preise verstehen sich exkl. MwSt. Sonderleistungen führen wir nach schriftlicher Bestellung aus.</p></div>'
   + '<div class="pb"><h2>Preise nach Aufwand</h2>' + tbl([0, 40], [['Leistung', '#Ansatz'], ['Unterhaltsreinigung (06:00 bis 23:00 Uhr)', 'CHF 38.00 / Std.'], ['Spezialreinigung inkl. Geräte (06:00 bis 23:00 Uhr)', 'CHF 55.00 / Std.'], ['Pikettdienst', 'CHF 85.00 / Std.']]) + '</div><div class="box"><b>Verbrauchsmaterial.</b> Toilettenpapier, Papierhandtücher, Seife und Abfallsäcke liefern wir auf Wunsch zu vorteilhaften Konditionen gemäss separater Preisliste.</div>');
 /* Anpassungsvertrag: Übersicht «Was sich ändert» (Neu, Entfällt, Geändert), läuft bei vielen Punkten über mehrere Seiten */
-if (AV && D.avd && D.avd.sum) {
+if (AV && !LVM && D.avd && D.avd.sum) {
   const S = D.avd.sum, K = S.kp, TG = { neu: '<b class="avb">NEU</b>', x: '<b class="avb x">ENTFÄLLT</b>', c: '<b class="avb c">GEÄNDERT</b>' };
   const pl = (n, a, b) => n === 1 ? a : b, lst = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' und ' + a[a.length - 1] : a.join('');
   const kp = '<div class="avk"><div' + (K.add ? ' class="on"' : '') + '><b>' + (K.add ? '+' : '') + K.add + '</b><span>' + pl(K.add, 'Raum neu', 'Räume neu') + '</span></div><div' + (K.del ? ' class="on"' : '') + '><b>' + (K.del ? '−' : '') + K.del + '</b><span>' + pl(K.del, 'Raum entfällt', 'Räume entfallen') + '</span></div><div' + (K.chg ? ' class="on"' : '') + '><b>' + K.chg + '</b><span>' + pl(K.chg, 'Raum geändert', 'Räume geändert') + '</span></div><div><b>' + K.tot + '</b><span>Räume neu total (bisher ' + K.was + ')</span></div></div>';
@@ -235,11 +236,12 @@ if (AV && D.avd && D.avd.sum) {
   }
   P('Änderungen', pre + tblH(cur) + outro);
 }
-raumbuchPages(AV ? '<div class="eb">Raumbuch</div><h1 style="font-size:18pt;margin-bottom:2.5mm">Räume und Frequenzen</h1><p class="note" style="margin:0 0 4mm">Angepasster Leistungsumfang als Bestandteil des Anpassungsvertrags' + (D.vbTxt ? ', gültig ab ' + e(D.vbTxt) : '') + '. Dispo = Reinigungen pro Woche. Reinigungsgruppen und Codes sind in der Legende erklärt.</p>' : '<div class="eb">Raumbuch</div><h1 style="font-size:18pt;margin-bottom:2.5mm">Räume, Flächen und Frequenzen</h1><p class="note" style="margin:0 0 4mm">Grundlage für Einsatzplanung und Preis. Dispo = Reinigungen pro Woche, Std./Jahr = kalkulierte Einsatzstunden. Reinigungsgruppen und Codes sind in der Legende erklärt.</p>',
-  '<div class="eb" style="margin-bottom:4mm">Raumbuch · Fortsetzung</div>',
+const hdr = (eb, h1, note, fs) => '<div class="eb">' + e(eb) + '</div><h1 style="font-size:' + fs + 'pt;margin-bottom:2.5mm">' + e(h1) + '</h1><p class="note" style="margin:0 0 4mm">' + e(note) + '</p>', cnt = (t, sep) => '<div class="eb" style="margin-bottom:4mm">' + e(t) + sep + e(X('cont', 'Fortsetzung')) + '</div>';
+raumbuchPages(LVM ? hdr(X('ch_Raumbuch', 'Raumbuch'), X('rbH', 'Räume und Frequenzen'), X('rbN', 'Alle Räume mit Bodenbelag, Reinigungsrhythmus und Reinigungsgruppe. Dispo = Reinigungen pro Woche. Reinigungsgruppen und Codes sind in der Legende erklärt.'), 18) : AV ? '<div class="eb">Raumbuch</div><h1 style="font-size:18pt;margin-bottom:2.5mm">Räume und Frequenzen</h1><p class="note" style="margin:0 0 4mm">Angepasster Leistungsumfang als Bestandteil des Anpassungsvertrags' + (D.vbTxt ? ', gültig ab ' + e(D.vbTxt) : '') + '. Dispo = Reinigungen pro Woche. Reinigungsgruppen und Codes sind in der Legende erklärt.</p>' : '<div class="eb">Raumbuch</div><h1 style="font-size:18pt;margin-bottom:2.5mm">Räume, Flächen und Frequenzen</h1><p class="note" style="margin:0 0 4mm">Grundlage für Einsatzplanung und Preis. Dispo = Reinigungen pro Woche, Std./Jahr = kalkulierte Einsatzstunden. Reinigungsgruppen und Codes sind in der Legende erklärt.</p>',
+  LVM ? cnt(X('ch_Raumbuch', 'Raumbuch'), ' · ') : '<div class="eb" style="margin-bottom:4mm">Raumbuch · Fortsetzung</div>',
   AV ? '' : '<div class="box" style="margin-top:6mm"><b>Reinigungszeiten.</b> ' + e([tage, zeit].filter(Boolean).join(' ') || 'Nach Vereinbarung') + '. Änderungen der Nutzung oder Flächen passen wir gemeinsam mit Ihnen an.</div>').forEach(h => P('Raumbuch', h));
-lvPages('<div class="eb">Leistungsverzeichnis</div><h1 style="font-size:17pt;margin-bottom:2.5mm">Was wir in jedem Raum erledigen</h1><p class="note" style="margin:0 0 4mm">Je Reinigungsgruppe die Leistungen nach Kategorie. Code = Häufigkeit (5x = fünfmal pro Woche, M = monatlich, B = bei Bedarf), daneben die Ausführungen pro Woche, Monat und Jahr.</p>', '<div class="eb" style="margin-bottom:4mm">Leistungsverzeichnis · Fortsetzung</div>').forEach(h => P('Leistungsverzeichnis', h));
-legendePages('<div class="eb">Legende</div><h1 style="font-size:18pt;margin-bottom:2.5mm">Codes und Begriffe</h1><p class="note" style="margin:0 0 5mm">Erklärung der im Raumbuch und Leistungsverzeichnis verwendeten Reinigungsgruppen, Dispositionspläne und Bodenbeläge.</p>', '<div class="eb" style="margin-bottom:4mm">Legende, Fortsetzung</div>').forEach(h => P('Legende', h));
+lvPages(hdr(X('ch_Leistungsverzeichnis', 'Leistungsverzeichnis'), X('lvH', 'Was wir in jedem Raum erledigen'), X('lvN', 'Je Reinigungsgruppe die Leistungen nach Kategorie. Code = Häufigkeit (5x = fünfmal pro Woche, M = monatlich, B = bei Bedarf), daneben die Ausführungen pro Woche, Monat und Jahr.'), 17), cnt(X('ch_Leistungsverzeichnis', 'Leistungsverzeichnis'), ' · ')).forEach(h => P('Leistungsverzeichnis', h));
+legendePages(hdr(X('ch_Legende', 'Legende'), X('lgH', 'Codes und Begriffe'), X('lgN', 'Erklärung der im Raumbuch und Leistungsverzeichnis verwendeten Reinigungsgruppen, Dispositionspläne und Bodenbeläge.'), 18).replace('margin:0 0 4mm', 'margin:0 0 5mm'), cnt(X('ch_Legende', 'Legende'), ', ')).forEach(h => P('Legende', h));
 const PD = (await Promise.all((D.plans || []).map(src => new Promise(r => { const im = new Image(); im.onload = () => r({ src, w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => r(null); im.src = src; })))).filter(Boolean);
 PD.forEach((pl, i) => { const t = 'Grundrissplan' + (PD.length > 1 ? ' ' + (i + 1) + ' von ' + PD.length : ''), ls = pl.w > pl.h * 1.1;
   P('Grundrissplan', '<div class="eb">Grundrissplan</div><h1 style="font-size:18pt;margin-bottom:2mm">' + t + '</h1><div style="position:relative;height:186mm;width:190mm;margin-left:-15mm"><img src="' + e(pl.src) + '" alt="" style="position:absolute;left:50%;top:50%;' + 'transform:translate(-50%,-50%);max-width:190mm;max-height:186mm' + '"></div>'); });
@@ -258,7 +260,7 @@ P('Auftragserteilung', '<div class="eb">Auftragserteilung</div><h1>Auftrag ertei
 const first = {}; pages.forEach(([ch], i) => { if (first[ch] == null) first[ch] = i + 3; });
 const tk = { 'Ausgangslage und Objekt': 'Ausgangslage', 'Konditionen auf einen Blick': 'Konditionen', 'Nachweise und Zertifikate': 'Nachweise', 'Start in vier Schritten': 'Start', 'Reinigungsvertrag': 'Auftragserteilung' };
 const tocH = toc.map(t => { const k = tk[t] || t; return first[k] ? '<div>' + t + '<span>' + String(first[k]).padStart(2, '0') + '</span></div>' : ''; }).join('');
-const AVCH = ['Änderungen', 'Raumbuch', 'Leistungsverzeichnis', 'Legende'], AVP0 = Math.max(1, +D.pageStart || 2);
+const AVCH = ['Änderungen', 'Raumbuch', 'Leistungsverzeichnis', 'Legende'], AVP0 = Math.max(1, +D.pageStart || (LVM ? 1 : 2));
 const html = AV ? pages.filter(([ch]) => AVCH.includes(ch)).map(([ch, h], i) => page('<div class="in">' + h + '</div>', i + AVP0, ch)).join('') : cover + letter + pages.map(([ch, h], i) => page('<div class="in">' + h.replace('__TOC__', tocH).replace(/__RB__/g, first['Raumbuch']) + '</div>', i + 3, ch)).join('');
 document.getElementById('root').innerHTML = html;
 
