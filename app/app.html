@@ -1149,7 +1149,10 @@ function takeSnap(col, snap) {
   const list = snap.docs.filter(d => d.exists).map(d => {
     const p = col + '/' + d.id; remoteIds.add(d.id);
     const j = JSON.stringify(d.data());
-    if (READY && dirty(p)) { lastW[p] = j; return { id: d.id, data: JSON.parse(JSON.stringify(local[p])) }; }
+    if (READY && dirty(p)) { lastW[p] = j;
+      /* Einstellungen: eigene Reinigungsgruppen, die ein anderes Gerät angelegt hat, bleiben erhalten */
+      if (p === 'config/settings') { try { const rg = (d.data() || {}).customGroups || [], lg = local[p].customGroups = local[p].customGroups || [], have = new Set(lg.map(g => g.code)); rg.forEach(g => { if (g && g.code && !have.has(g.code)) lg.push(JSON.parse(JSON.stringify(g))); }); } catch (e) {} }
+      return { id: d.id, data: JSON.parse(JSON.stringify(local[p])) }; }
     if (lastW[p] !== j) changed = true; lastW[p] = j; return { id: d.id, data: JSON.parse(j) };
   });
   // lokal neu angelegt, noch nicht auf dem Server
@@ -3701,6 +3704,7 @@ function avBkText(o, vbTxt, df) {
     return [l.toUpperCase() + ' · ' + T.head(vbTxt)].concat(part(T.add, L.add), part(T.del, L.del), part(T.chg, L.chg), [T.foot]).join('\n'); }).join('\n\n').slice(0, 3900);
 }
 function renderAvv() {
+  avObjs().forEach(avHeal);
   avObjs().forEach(o => { if (!o.av.snap && Array.isArray(o.av.baseIds)) { const ids = new Set(o.av.baseIds); o.av.snap = avSnapRooms(o).filter(r => ids.has(r.id)); delete o.av.baseIds; save(); } });
   const el = $('[data-view="avv"]'), q = (UI.avQ || '').toLowerCase();
   const rows = avObjs().filter(o => !q || (custOf(o).firma + ' ' + (o.nr || '') + ' ' + o.adresse).toLowerCase().includes(q)).sort((a, b) => (b.av.at || b.created || '').localeCompare(a.av.at || a.created || '') || custOf(a).firma.localeCompare(custOf(b).firma));
@@ -3717,12 +3721,13 @@ function avListHtml(t, arr, cls = '') { return arr.length ? `<div class="avch ${
 function renderAvMask(el, o) {
   /* Früher eingelesene Verträge ohne Vergleichsstand: die damals eingelesenen Räume (o.av.baseIds) gelten als Ausgangslage */
   if (!o.av.snap && Array.isArray(o.av.baseIds)) { const ids = new Set(o.av.baseIds); o.av.snap = avSnapRooms(o).filter(r => ids.has(r.id)); delete o.av.baseIds; save(); }
+  avHeal(o); const avMiss = avMissing(o);
   const cu = custOf(o), df = avDiff(o), step = o.lvEditing ? 2 : 3, st = avStatus(o);
   if (UI.secFor !== o.id) { UI.sec = {}; UI.secFor = o.id; UI.avChat = null; }
   const floors = [...new Set(o.rooms.map(r => r.floor))];
   if (UI.floor !== 'Alle' && !floors.includes(UI.floor) && !floorsOf(o).includes(UI.floor)) UI.floor = 'Alle';
   const inG = () => true, shown = o.rooms.filter(r => UI.floor === 'Alle' || r.floor === UI.floor), grouped = {}; shown.forEach(r => (grouped[r.floor] = grouped[r.floor] || []).push(r));
-  const steps = `<div class="avsteps"><div class="ok"><b>1 Einlesen</b><span>Altes Leistungsverzeichnis</span></div><button type="button" class="${step === 2 ? 'on' : 'ok'}" data-act="avBack" ${step === 2 ? 'aria-current="step"' : ''}><b>2 Anpassen</b><span>Räume und Leistungen</span></button><button type="button" class="${step === 3 ? 'on' : ''}" data-act="avNext" ${step === 3 ? 'aria-current="step"' : ''}><b>3 Vertrag und Versand</b><span>Preis, Beginn, Unterschrift</span></button></div>`;
+  const steps = `<div class="avsteps"><div class="ok"><b>1 Einlesen</b><span>Altes Leistungsverzeichnis</span></div><button type="button" class="${step === 2 ? 'on' : 'ok'}" data-act="avBack" ${step === 2 ? 'aria-current="step"' : ''}><b>2 Anpassen</b><span>Räume und Leistungen</span></button><button type="button" class="${step === 3 ? 'on' : ''}" data-act="avNext" ${step === 3 ? 'aria-current="step"' : ''}><b>3 Vertrag und Versand</b><span>Preis, Beginn, Unterschrift</span></button></div>${avMiss.length ? `<div class="vnote" role="alert" style="margin:0 0 14px"><span><b>Reinigungsgruppen fehlen.</b> Die Gruppen ${esc(avMiss.join(', '))} sind in den Einstellungen nicht mehr vorhanden. Im Vertrag fehlen deshalb ihre Namen und Leistungen. Bitte das alte Leistungsverzeichnis neu einlesen.</span></div>` : ''}`;
   const head = phead(`Anpassungsvertrag · ${esc(o.nr || 'ohne Nummer')}`, esc(cu.firma || 'Anpassungsvertrag'), esc(o.adresse || ''), `<span class="badge ${st[1]}" style="align-self:center">${esc(st[0])}</span>`);
   const back = `<button class="btn btn-g btn-sm" data-act="go" data-v="avv" style="margin:-6px 0 10px -10px">${ico('i-back')}Alle Anpassungsverträge</button>`;
   if (step === 2) {
@@ -4261,6 +4266,15 @@ function avApplyGroups(P, o) {
   });
   return out;
 }
+/* Die übernommenen Reinigungsgruppen liegen zusätzlich beim Objekt. Fehlen sie in den Einstellungen (z. B. von einem anderen Gerät überschrieben), werden sie wiederhergestellt */
+const avGroupsOf = o => { const codes = new Set((o.rooms || []).map(r => r.gruppe)); return (S.settings.customGroups || []).filter(g => codes.has(g.code)).map(g => JSON.parse(JSON.stringify(g))); };
+function avHeal(o) {
+  if (!o || !o.av) return false; const cg = S.settings.customGroups = S.settings.customGroups || [], have = new Set(cg.map(g => g.code)); let n = 0;
+  (o.av.groups || []).forEach(g => { if (g && g.code && !have.has(g.code) && !GROUP[g.code]) { cg.push(JSON.parse(JSON.stringify(g))); have.add(g.code); n++; } });
+  if (n) { registerCustomGroups(); save(); } else if (!o.av.groups && (o.rooms || []).length && (o.rooms || []).every(r => !r.gruppe || GROUP[r.gruppe])) { o.av.groups = avGroupsOf(o); save(); }
+  return n > 0;
+}
+const avMissing = o => [...new Set((o.rooms || []).filter(r => r.gruppe && !GROUP[r.gruppe]).map(r => r.gruppe))];
 function avImport() {
   const d = UI.av, P = d.parsed; if (!P) return;
   const firma = (d.firma || '').trim(), nr = (d.objNr || '').trim();
@@ -4276,7 +4290,7 @@ function avImport() {
     days: ['Mo','Di','Mi','Do','Fr'], zeit: '', rate: S.settings.rate, pauschale: null, wasch: false, spezial: false, diverses: '', photos: [], skizze: [], signature: null,
     status: 'gewonnen', created: isoDay(TODAY), sent: null, rooms, av: { ref: nr, from: P.objNr || nr, at: isoDay(TODAY) }, aktiv: true,
     log: [[isoDay(TODAY), `Leistungsverzeichnis aus altem System übernommen (${rooms.length} Räume, ${P.groups.length} Reinigungsgruppen) für Anpassungsvertrag`]] };
-  S.objects.push(o); o.av.snap = avSnapRooms(o); LVSNAP[o.id] = JSON.parse(JSON.stringify({ ...o, log: undefined })); o.lvEditing = true; save();
+  S.objects.push(o); o.av.groups = avGroupsOf(o); o.av.snap = avSnapRooms(o); LVSNAP[o.id] = JSON.parse(JSON.stringify({ ...o, log: undefined })); o.lvEditing = true; save();
   UI.cur = o.id; UI.floor = 'Alle'; UI.av = null; UI.avc = null; closePanel(true); go('bes'); toast(`${rooms.length} Räume übernommen. Jetzt Räume und Leistungen anpassen.`, 'check');
 }
 function avPickPdf() {
