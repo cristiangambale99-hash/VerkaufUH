@@ -35,9 +35,11 @@ module.exports = async (req, res) => {
     if (req.method === 'POST') {
       const b = await body(req);
       if (b.an === 'slots' || b.an === 'book') return require('./_annahme').pub(b, req, res);
+      if (b.avs === 'sign') return require('./_avsign').pub(b, req, res);   // Kundenseite «Anpassungsvertrag unterzeichnen» (ohne Anmeldung, mit Link-Schlüssel)
       if (b.bt) return require('./_bt')(b, res);   // Auftrag vom Besprechungstool (nur gültig, wenn er in bt_jobs angelegt wurde)   // Kundenseite «Offerte annehmen» (ohne Anmeldung, mit Link-Schlüssel)
       if (!guard(req, res)) return;
       if (b.an) return require('./_annahme').priv(b, res);
+      if (b.avs) return require('./_avsign').priv(b, res);
       if (b.qrfy) return require('./_qrfy')(b, res);
       if (b.bk) return require('./_beekeeper')(b, res);
       if (b.sp) return require('./_stellen')(b, res);
@@ -52,6 +54,7 @@ module.exports = async (req, res) => {
       }
       return res.status(200).json({ ok: true });
     }
+    if (/^av-/.test(String(req.query.a || ''))) return require('./_avsign').page(req, res);
     if (req.query.a) return require('./_annahme').page(req, res);
     const id = String(req.query.id || ''), nr = O.parseId(id); if (!nr) return res.status(404).send('Nicht gefunden');
     const meta = await O.getMeta(nr); if (!meta) return res.status(404).send('Objektordner nicht gefunden');

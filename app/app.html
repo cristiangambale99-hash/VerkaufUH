@@ -430,6 +430,10 @@ body{-webkit-tap-highlight-color:transparent}
 .tnb{border:0;background:none;color:var(--cs-teal,#1b8285);cursor:pointer;font-size:14px;padding:0 4px}.tnin{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--cs-teal,#1b8285);border-radius:8px;font:inherit}
 
 .panel-b p.small+.rlrow{margin-top:14px}.rhytabs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}.rhytab{border:1px solid var(--cs-line-strong,#b9d3d6);background:#fff;border-radius:999px;padding:7px 12px;font-size:14px;cursor:pointer}.rhytab[aria-selected=true]{background:var(--cs-teal,#1b8285);color:#fff;border-color:var(--cs-teal,#1b8285)}.rlgr input.ed{border-color:var(--cs-teal,#1b8285);background:#e8f5f5}.rlrow input.ed{border-color:var(--cs-teal,#1b8285);background:#e8f5f5}.slrow .frow{align-items:start}.sxrow textarea{min-height:0;resize:none;width:100%;line-height:1.35}.slstd{display:block;margin-top:4px}.slchg{color:var(--cs-teal,#1b8285)}.lnk{background:none;border:0;padding:0;color:var(--cs-teal,#1b8285);font:inherit;text-decoration:underline;cursor:pointer}.slrow{border-top:1px solid var(--cs-line,#d6e6e9);padding-top:10px;margin-top:10px}.slrow:first-of-type{border-top:0;margin-top:0;padding-top:0}.sltot{background:var(--cs-ice,#eaf5f6);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px}.sltot b{color:var(--cs-teal,#1b8285);font-size:16px}.rlbox{border-top:1px solid var(--cs-line,#d6e6e9);margin:10px 0;padding-top:10px}.rlrow{display:grid;grid-template-columns:minmax(0,1fr) auto 90px;gap:8px;align-items:center;margin-bottom:6px}.rlrow label{font-size:13px}.rlrow input{padding:7px 9px;text-align:right}.bodenx{border:1.5px dashed var(--cs-teal,#1b8285);border-radius:12px;padding:10px;margin-top:8px;background:var(--cs-ice,#eaf5f6)}
+
+.avsteps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px;max-width:880px}.avsteps>*{display:flex;flex-direction:column;gap:1px;text-align:left;border:1px solid var(--cs-line);border-radius:10px;padding:9px 12px;background:#fff;font:inherit;color:var(--cs-fg-2);min-height:44px}.avsteps button{cursor:pointer}.avsteps b{color:var(--cs-fg);font-size:14px}.avsteps span{font-size:12px}.avsteps .on{border-color:var(--cs-brand-text);background:var(--cs-aqua-bg)}.avsteps .ok b::before{content:'✓ ';color:var(--cs-brand-text)}
+.avch{margin:0 0 10px}.avch b{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--cs-brand-text)}.avch ul{margin:4px 0 0;padding-left:18px}.avch li{margin:2px 0}.avch.del b{color:#9a3a48}.avgone .rrow{background:#fdf3f4;border-color:#f0cdd3}
+@media(max-width:640px){.avsteps{grid-template-columns:1fr}}
 </style>
 
 <!-- Icon-Sprite (eine Linien-Familie, 1.8 px, runde Enden) -->
@@ -473,6 +477,7 @@ body{-webkit-tap-highlight-color:transparent}
     <button class="nav-i" data-abt="uh" data-go="ver"><svg><use href="#i-chart"/></svg>Verkaufs&shy;übersicht</button>
     <button class="nav-i" data-abt="uh" data-go="vak"><svg><use href="#i-vak"/></svg>Vakanzen<span class="navdot" id="vakDot" hidden></span></button>
     <button class="nav-i" data-abt="uh" data-go="kun"><svg><use href="#i-users"/></svg>Kunden</button>
+    <button class="nav-i" data-abt="uh" data-go="avv"><svg><use href="#i-copy"/></svg>Anpas&shy;sungs&shy;verträge</button>
     <button class="nav-i" data-abt="ho" data-go="hoff" hidden><svg><use href="#i-doc"/></svg>Offerten</button>
     <button class="nav-i" data-abt="ho" data-go="hver" hidden><svg><use href="#i-chart"/></svg>Verkaufs&shy;übersicht</button>
     <button class="nav-i" data-abt="ho" data-go="hkun" hidden><svg><use href="#i-users"/></svg>Kunden</button>
@@ -494,6 +499,7 @@ body{-webkit-tap-highlight-color:transparent}
     <section data-view="ver"></section>
     <section data-view="vak"></section>
     <section data-view="kun"></section>
+    <section data-view="avv"></section>
     <section data-view="set"></section>
     <section data-view="hoff"></section>
     <section data-view="hver"></section>
@@ -2381,6 +2387,7 @@ function renderBes() {
       `<div class="content">${listHtml || `<div class="card">${emptyState('Keine Besichtigung geplant. Plane einen Termin, dann kann der Verkäufer vor Ort starten.')}</div>`}</div>`;
     hydrateIcons(el); return;
   }
+  if (o.av) return renderAvMask(el, o);
   if (o.status === 'geplant') {
     const cu0 = custOf(o), isToday = o.besDatum === isoDay(TODAY);
     el.innerHTML = phead(`Besichtigung · ${fmtDay(o.besDatum)} · ${esc(o.besZeit)} Uhr`, esc(cu0.firma || 'Besichtigung'), esc(o.adresse || ''), planBtn) + `
@@ -2456,12 +2463,7 @@ function renderBes() {
       <div class="card fsec acc ${secOpen('raumbuch', SM.raumbuch.st) ? 'open' : ''}" id="sec-raumbuch"><button type="button" class="acc-h" data-act="secT" data-k="raumbuch" aria-expanded="${secOpen('raumbuch', SM.raumbuch.st)}"><span><span class="acc-t">Raumbuch</span><span class="acc-s">${SM.raumbuch.status}</span></span>${secIcon(SM.raumbuch.st)}</button><div class="acc-b"><p class="hint">Raumtyp antippen legt den Raum sofort an, mehrmals antippen legt mehrere an. Boden und Fläche ergänzt du bei Bedarf in der Zeile.</p>
         ${gebHtml(o, locked)}
         ${fieldHtml('bFlTot', 'Reinigungsfläche gesamt in m² (optional)', o.flaecheTotal || '', `data-o="flaecheTotal" data-num="1" inputmode="decimal" placeholder="z. B. 1000" ${locked ? 'disabled' : ''}`, false, 'text', 'Wenn die Gesamtfläche bekannt ist, die einzelnen Räume aber nicht: hier eintragen. Sie erscheint so auf der Offerte. Sind die Raumflächen erfasst und grösser, zählen diese.')}
-        <div class="field" style="margin-bottom:6px"><label>Stockwerk</label><div class="chips">${['Alle', ...floorsOf(o).reverse()].map(f => { const n = o.rooms.filter(r => inG(r) && (f === 'Alle' || r.floor === f)).length; return `<button type="button" class="chip" data-act="floor" data-f="${f}" aria-pressed="${UI.floor === f}">${f}${n ? `<span class="cnt">${n}</span>` : ''}</button>`; }).join('')}${locked ? '' : UI.floorNew ? `<span class="fnew"><input id="fNewIn" placeholder="z. B. 6. OG, Dachgeschoss" maxlength="24" autocomplete="off"><button type="button" class="btn btn-s btn-sm" data-act="floorAdd">Hinzufügen</button></span>` : `<button type="button" class="chip" data-act="floorNew" style="border-style:dashed">+ Stockwerk eintragen</button>`}</div></div>
-        ${locked ? '' : `<div class="field" style="margin-bottom:8px"><label>Boden für neue Räume <span class="small muted">(Toiletten und Küchen: Keramik)</span></label><div class="chips">${BODEN_STD.slice(0, 6).map(bd => `<button type="button" class="chip" data-act="bodenStd" data-v="${esc(bd)}" aria-pressed="${(o.bodenStd || 'Vinyl') === bd}">${esc(bd)}</button>`).join('')}<button type="button" class="chip" data-act="bodenStd" data-v="Andere" aria-pressed="${bodenCustom(o.bodenStd) || o.bodenStd === 'Andere'}">Andere</button></div>${(bodenCustom(o.bodenStd) || o.bodenStd === 'Andere') ? `<div class="bodenx"><label class="small">Bodenbelag selbst eintragen</label><input id="stdBodenX" data-bsx="1" maxlength="30" placeholder="z. B. Gummi" value="${esc(o.bodenStd === 'Andere' ? '' : o.bodenStd)}"><div class="seg" style="margin-top:6px">${[['hart', 'Hartbelag (glatt)'], ['textil', 'Textil / Teppich']].map(([v, l]) => `<label><input type="radio" name="bsxt" value="${v}" data-bst="${v}" ${((o.bodenStdT || 'hart') === v) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>` : ''}</div>
-        <div class="field" style="margin-bottom:4px"><label>Raum hinzufügen${UI.floor === 'Alle' ? ' (Stockwerk zuerst wählen, sonst EG)' : ' im ' + UI.floor}</label></div>
-        <div class="quick">${(UI.moreTypes ? RAUMTYPEN : RAUMTYPEN.slice(0, 9)).map(([n, g]) => `<button type="button" class="qbtn" data-act="addRoom" data-n="${esc(n)}" data-g="${g}">+ ${esc(n)}${(() => { const k = o.rooms.filter(r => inG(r) && r.bez === n && (UI.floor === 'Alle' || r.floor === UI.floor)).length; return k ? ` <span class="cnt">${k}</span>` : ''; })()}</button>`).join('')}${UI.moreTypes ? `<button type="button" class="qbtn" data-act="addRoom" data-n="" data-g="">+ Andere</button><button type="button" class="qbtn" data-act="moreTypes" style="color:var(--cs-fg-2)">weniger</button>` : `<button type="button" class="qbtn" data-act="moreTypes" style="color:var(--cs-fg-2)">mehr …</button>`}</div>`}
-        ${o.rooms.some(r => r.gruppe) ? `<div class="ogbar"><div><b>Reinigungsgruppen dieser Offerte</b><span class="small muted">${new Set(o.rooms.filter(r => r.gruppe && r.dispo !== 'E').map(r => r.gruppe)).size} Gruppen. Öffnen und Leistungen abwählen, die nicht enthalten sind.</span></div><button type="button" class="btn btn-s btn-sm" data-act="ogOpen">Gruppen ansehen</button></div>` : ''}
-        <div id="roomList">${roomListHtml(o, grouped)}</div>
+        ${raumInnerHtml(o, locked, inG, grouped)}
       </div></div>
 
       <div class="card fsec acc ${secOpen('preis', SM.preis.st) ? 'open' : ''}" id="sec-preis"><button type="button" class="acc-h" data-act="secT" data-k="preis" aria-expanded="${secOpen('preis', SM.preis.st)}"><span><span class="acc-t">Preis</span><span class="acc-s">${SM.preis.status}</span></span>${secIcon(SM.preis.st)}</button><div class="acc-b"><div class="field"><label>Stunden pro Einsatz</label><div class="seg">${[['Gleich an allen Tagen', 'false'], ['Pro Tag unterschiedlich', 'true'], ['Zeit pro Rhythmus', 'rh']].map(([l, v]) => `<label><input type="radio" name="stdProTag" value="${v}" data-spt="1" ${(o.stdRh ? 'rh' : String(!!o.stdProTag)) === v ? 'checked' : ''} ${dis}><span>${l}</span></label>`).join('')}</div></div>
@@ -2499,6 +2501,15 @@ function renderBes() {
     <div class="mbar" id="mbar"><div><div class="small muted">Monatspauschale</div><b id="mbarVal">${chf(c.monthly)}</b></div>${o.lvEditing ? `<button class="btn btn-p" data-act="lvSave">LV speichern</button>` : locked ? `<button class="btn btn-p" data-act="openDoc" data-id="${o.id}" data-tab="off">${o.status === 'freigabe' ? 'Offerte prüfen' : 'Offerte ansehen'}</button>` : `<button class="btn btn-p" data-act="submitBes"><span class="ld" data-loader></span><span class="lbl2">Offerte prüfen</span></button>`}</div>
   </div>`;
 }
+/* Raumbuch: Stockwerke, Raum hinzufügen, Reinigungsgruppen und Raumliste (Besichtigung und Anpassungsvertrag) */
+function raumInnerHtml(o, locked, inG, grouped) {
+  return `        <div class="field" style="margin-bottom:6px"><label>Stockwerk</label><div class="chips">${['Alle', ...floorsOf(o).reverse()].map(f => { const n = o.rooms.filter(r => inG(r) && (f === 'Alle' || r.floor === f)).length; return `<button type="button" class="chip" data-act="floor" data-f="${f}" aria-pressed="${UI.floor === f}">${f}${n ? `<span class="cnt">${n}</span>` : ''}</button>`; }).join('')}${locked ? '' : UI.floorNew ? `<span class="fnew"><input id="fNewIn" placeholder="z. B. 6. OG, Dachgeschoss" maxlength="24" autocomplete="off"><button type="button" class="btn btn-s btn-sm" data-act="floorAdd">Hinzufügen</button></span>` : `<button type="button" class="chip" data-act="floorNew" style="border-style:dashed">+ Stockwerk eintragen</button>`}</div></div>
+        ${locked ? '' : `<div class="field" style="margin-bottom:8px"><label>Boden für neue Räume <span class="small muted">(Toiletten und Küchen: Keramik)</span></label><div class="chips">${BODEN_STD.slice(0, 6).map(bd => `<button type="button" class="chip" data-act="bodenStd" data-v="${esc(bd)}" aria-pressed="${(o.bodenStd || 'Vinyl') === bd}">${esc(bd)}</button>`).join('')}<button type="button" class="chip" data-act="bodenStd" data-v="Andere" aria-pressed="${bodenCustom(o.bodenStd) || o.bodenStd === 'Andere'}">Andere</button></div>${(bodenCustom(o.bodenStd) || o.bodenStd === 'Andere') ? `<div class="bodenx"><label class="small">Bodenbelag selbst eintragen</label><input id="stdBodenX" data-bsx="1" maxlength="30" placeholder="z. B. Gummi" value="${esc(o.bodenStd === 'Andere' ? '' : o.bodenStd)}"><div class="seg" style="margin-top:6px">${[['hart', 'Hartbelag (glatt)'], ['textil', 'Textil / Teppich']].map(([v, l]) => `<label><input type="radio" name="bsxt" value="${v}" data-bst="${v}" ${((o.bodenStdT || 'hart') === v) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>` : ''}</div>
+        <div class="field" style="margin-bottom:4px"><label>Raum hinzufügen${UI.floor === 'Alle' ? ' (Stockwerk zuerst wählen, sonst EG)' : ' im ' + UI.floor}</label></div>
+        <div class="quick">${(UI.moreTypes ? RAUMTYPEN : RAUMTYPEN.slice(0, 9)).map(([n, g]) => `<button type="button" class="qbtn" data-act="addRoom" data-n="${esc(n)}" data-g="${g}">+ ${esc(n)}${(() => { const k = o.rooms.filter(r => inG(r) && r.bez === n && (UI.floor === 'Alle' || r.floor === UI.floor)).length; return k ? ` <span class="cnt">${k}</span>` : ''; })()}</button>`).join('')}${UI.moreTypes ? `<button type="button" class="qbtn" data-act="addRoom" data-n="" data-g="">+ Andere</button><button type="button" class="qbtn" data-act="moreTypes" style="color:var(--cs-fg-2)">weniger</button>` : `<button type="button" class="qbtn" data-act="moreTypes" style="color:var(--cs-fg-2)">mehr …</button>`}</div>`}
+        ${o.rooms.some(r => r.gruppe) ? `<div class="ogbar"><div><b>Reinigungsgruppen dieser Offerte</b><span class="small muted">${new Set(o.rooms.filter(r => r.gruppe && r.dispo !== 'E').map(r => r.gruppe)).size} Gruppen. Öffnen und Leistungen abwählen, die nicht enthalten sind.</span></div><button type="button" class="btn btn-s btn-sm" data-act="ogOpen">Gruppen ansehen</button></div>` : ''}
+        <div id="roomList">${roomListHtml(o, grouped)}</div>`;
+}
 /* Mehrere Gebäude: o.multi, o.geb = [{id, n, a}], Raum r.geb = Gebäude-ID */
 function gebLet(i) { return String.fromCharCode(65 + i); }
 const LBG = [['#FFFFFF', 'Weiss'], ['#F2F4F5', 'Hellgrau'], ['#EEF7F8', 'Eisblau'], ['#E9DFD0', 'Sand'], ['#8A8F98', 'Mittelgrau'], ['#3C3C3B', 'Dunkelgrau'], ['#1D1D1B', 'Schwarz'], ['#1B8384', 'Türkis'], ['#1B2F4F', 'Navy'], ['#2F4F3A', 'Tannengrün'], ['#6B1F2A', 'Bordeaux'], ['#B08D57', 'Gold']];
@@ -2532,10 +2543,12 @@ function gebHtml(o, locked) {
 function roomListHtml(o, grouped) {
   const floors = Object.keys(grouped).sort((a, b) => fRank(b) - fRank(a));
   if (!floors.length) return `<div class="rlist">${emptyState(o.rooms.length ? 'Auf diesem Stockwerk ist noch kein Raum erfasst.' : 'Noch keine Räume erfasst. Tippe oben auf einen Raumtyp.')}</div>`;
+  const avd = o.av ? avDiff(o) : null, avN = new Set(avd ? avd.add.map(x => x.id) : []), avC = new Map(avd ? avd.chg.map(x => [x.id, x.items]) : []);
+  const avB = r => { if (!avd) return ''; if (avN.has(r.id)) return ' <span class="badge b-ok">Neu</span>'; const it = avC.get(r.id); if (!it) return ''; const p = it.filter(x => x.k === 'add').length, m = it.filter(x => x.k === 'del').length, c = it.length - p - m; return ` <span class="badge b-info">${[p ? '+' + p : '', m ? '−' + m : '', c ? 'geändert' : ''].filter(Boolean).join(' ') || 'geändert'}</span>`; };
   return `<div class="rlist">${floors.map(f => `<div class="floor-h">${esc(f)} · ${grouped[f].length} ${grouped[f].length === 1 ? 'Raum' : 'Räume'} · ${(grouped[f].some(r => r.flaeche > 0) ? fmtN(grouped[f].reduce((a, r) => a + (r.flaeche || 0), 0), 1) + ' m²' : 'ohne Flächen')}</div>` +
     grouped[f].map(r => { const iss = roomIssues(r), rc = roomCalc(r); const g = GROUP[r.gruppe];
       const ix = grouped[f].indexOf(r), mv = (o.status === 'erfassung' || o.revising || o.lvEditing) ? `<div class="mv"><button type="button" data-act="roomUp" data-id="${r.id}" aria-label="Raum nach oben" ${ix === 0 ? 'disabled' : ''}>▲</button><button type="button" data-act="roomDown" data-id="${r.id}" aria-label="Raum nach unten" ${ix === grouped[f].length - 1 ? 'disabled' : ''}>▼</button></div>` : '';
-      return `<div class="rwrap"><button type="button" class="rrow ${UI.flashRoom === r.id ? 'flash' : ''}" data-act="openRoom" data-id="${r.id}"><div class="tx"><b>${esc(r.bez || 'Ohne Bezeichnung')}${r.nr ? ' ' + esc(r.nr) : ''}</b><small>${r.dispo === 'E' ? 'Eigenreinigung durch Kunde' : g ? g.code + ' ' + esc(rGName(r)) : 'Keine Reinigungsgruppe'} · ${esc(r.boden || '–')} ${r.dispo === 'E' ? '' : ' · ' + esc(DISPO_BY[r.dispo]?.label || r.dispo)}${r.custom ? ' · angepasst' : ''}</small></div>
+      return `<div class="rwrap"><button type="button" class="rrow ${UI.flashRoom === r.id ? 'flash' : ''}" data-act="openRoom" data-id="${r.id}"><div class="tx"><b>${esc(r.bez || 'Ohne Bezeichnung')}${r.nr ? ' ' + esc(r.nr) : ''}${avB(r)}</b><small>${r.dispo === 'E' ? 'Eigenreinigung durch Kunde' : g ? g.code + ' ' + esc(rGName(r)) : 'Keine Reinigungsgruppe'} · ${esc(r.boden || '–')} ${r.dispo === 'E' ? '' : ' · ' + esc(DISPO_BY[r.dispo]?.label || r.dispo)}${r.custom ? ' · angepasst' : ''}</small></div>
       ${iss.length ? `<span class="badge b-warn">${esc(iss[0])}</span>` : (r.flaeche > 0 ? `<span class="h">${fmtN(rc.hours, 1)} h/J</span><span class="m2">${fmtN(r.flaeche, 1)} m²</span>` : `<span class="m2 muted">ohne Fläche</span>`)}<svg style="width:18px;height:18px;color:var(--cs-fg-2);flex:0 0 auto"><use href="#i-chev"/></svg></button>${mv}</div>`; }).join('')).join('')}</div>`;
 }
 function moveRoom(id, d) {
@@ -2648,6 +2661,7 @@ function refreshBesLive() {
   const sp = $('#bStd'); if (sp) sp.placeholder = c.calcPerClean > 0 ? 'Vorschlag ' + fmtN(c.calcPerClean, 2) : 'z. B. 2.5';
   const shown = o.rooms.filter(r => (!o.multi || r.geb === UI.geb) && (UI.floor === 'Alle' || r.floor === UI.floor)); const g = {}; shown.forEach(r => (g[r.floor] = g[r.floor] || []).push(r));
   const rl = $('#roomList'); if (rl) { rl.innerHTML = roomListHtml(o, g); hydrateIcons(rl); }
+  const as = $('#avSum div'); if (as && o.av) as.innerHTML = '<b>Änderungen bisher:</b> ' + esc(avSumTxt(avDiff(o)));
   const hdr = $('[data-view="bes"] .phead h1'); if (hdr) hdr.textContent = custOf(o).firma || 'Neue Besichtigung';
 }
 
@@ -2956,7 +2970,7 @@ function aiApply(o, ops) {
 }
 const LVSNAP = {};
 const kunSt = o => o.status === 'gewonnen' && !o.inaktiv ? 'Aktiv' : 'Inaktiv';
-const kunObjs = () => S.objects.filter(o => (o.status !== 'geplant' && o.status !== 'abgesagt') || o.lvEditing);
+const kunObjs = () => S.objects.filter(o => !o.av && ((o.status !== 'geplant' && o.status !== 'abgesagt') || o.lvEditing));   /* Anpassungsverträge haben einen eigenen Bereich */
 const lvStand = o => o.lvRev ? `Version ${o.lvRev} · ${fmtDay((o.lvHist || []).slice(-1)[0]?.date)}` : 'Original';
 function lvPanelHtml(id) {
   const o = objOf(id); if (!o) return ''; const cu = custOf(o), c = objCalc(o), H = (o.lvHist || []).slice().reverse();
@@ -3218,7 +3232,7 @@ function renderKun() {
   const rows = all.filter(o => (F === 'Alle' || kunSt(o) === F) && (!q || (custOf(o).firma + ' ' + custOf(o).kontakt + ' ' + o.name + ' ' + (o.nr || '') + ' ' + o.adresse).toLowerCase().includes(q)))
     .sort((a, b) => custOf(a).firma.localeCompare(custOf(b).firma));
   const info = o => o.status === 'gewonnen' ? (o.lvEditing ? '<span class="badge b-warn">LV in Anpassung</span>' : `<span class="badge ${o.lvRev ? 'b-info' : 'b-neutral'}">LV ${lvStand(o)}</span>`) : `<span class="badge ${STAGE_UI[offStage(o)][1]}">${STAGE_UI[offStage(o)][0]}</span>`;
-  el.innerHTML = phead('Kunden', 'Kunden', 'Alle erfassten Besichtigungen. Aktiv: Auftrag erhalten. Inaktiv: Auftrag nicht erhalten oder Kunde nicht mehr bedient. Das Leistungsverzeichnis wird direkt beim Kunden angepasst.', `<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-s" data-act="avOpen">${ico('i-doc')}Anpassungsvertrag</button><button class="btn btn-p" data-act="planBes">${ico('i-plus')}Besichtigung planen</button></div>`) + `
+  el.innerHTML = phead('Kunden', 'Kunden', 'Alle erfassten Besichtigungen. Aktiv: Auftrag erhalten. Inaktiv: Auftrag nicht erhalten oder Kunde nicht mehr bedient. Das Leistungsverzeichnis wird direkt beim Kunden angepasst.', `<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-s" data-act="go" data-v="avv">${ico('i-doc')}Anpassungsverträge</button><button class="btn btn-p" data-act="planBes">${ico('i-plus')}Besichtigung planen</button></div>`) + `
   <div class="content"><div class="toolbar"><div class="chips">${['Aktiv','Inaktiv','Alle'].map(f => `<button class="chip" data-act="kunF" data-v="${f}" aria-pressed="${F === f}">${f} · ${cnt(f)}</button>`).join('')}</div><div class="search"><svg><use href="#i-search"/></svg><input id="kunQ" type="search" placeholder="Kunde, Objekt oder Nummer" value="${esc(UI.kunQ)}" data-q="kunQ" aria-label="Kunden suchen"></div></div>
   <div class="card tablewrap offt">${rows.length ? `<table><thead><tr><th>Kunde</th><th>Kontakt</th><th style="text-align:right">Std./Jahr</th><th style="text-align:right">CHF/Monat</th><th>Stand</th><th style="text-align:right">Aktion</th></tr></thead><tbody>
     ${rows.map(o => { const c = objCalc(o), cu = custOf(o); return `<tr data-act="openLv" data-id="${o.id}" aria-selected="${UI.panel?.type === 'lv' && UI.panel.id === o.id}"><td><b>${esc(cu.firma)}</b><div class="muted small">${o.nr ? esc(o.nr) + ' · ' : ''}${esc(o.name)}</div></td><td class="muted">${esc(cu.kontakt)}</td><td class="num" style="text-align:right">${fmtN(c.hours, 1)}</td><td class="num" style="text-align:right">${fmtN(c.monthly, 2)}</td><td>${info(o)}</td><td style="text-align:right">${o.status === 'gewonnen' && !o.inaktiv ? `<button class="btn btn-p btn-sm btn-adj" data-act="lvEdit" data-id="${o.id}">${o.lvEditing ? 'Fortsetzen' : 'LV anpassen'}</button>` : ''}</td></tr>`; }).join('')}</tbody></table>
@@ -3607,14 +3621,172 @@ function grpPanelHtml(code) {
 /* =========================================================
    Navigation, Panel, Schublade
    ========================================================= */
-const RENDER = { hoff: renderHoff, hver: renderHver, hkun: renderHkun, vak: renderVak, ver: renderVer, dash: renderDash, bes: renderBes, obj: renderObj, doc: renderDoc, off: renderOff, kun: renderKun, set: renderSet };
+/* =========================================================
+   ANPASSUNGSVERTRÄGE · eigener Bereich: Liste, schlanke Maske (Einlesen → Anpassen → Vertrag und Versand),
+   Änderungen gegenüber dem eingelesenen Stand, Online-Unterschrift, Info an den Kundenchat (Beekeeper)
+   ========================================================= */
+const avObjs = () => S.objects.filter(o => o.av);
+const avKey = o => 'av-' + String(o.id).replace(/[^\w\-]/g, '');
+const avStatus = o => o.av.signed ? ['Unterschrieben ' + fmtDay(o.av.signed.at), 'b-ok'] : o.av.sent ? [(o.av.sent.sign ? 'Zur Unterschrift gesendet ' : 'Gesendet ') + fmtDay(o.av.sent.at), 'b-info'] : ['Entwurf', 'b-neutral'];
+/* Stand der Räume festhalten (beim Einlesen): ganzer Raum plus aufgelöste Leistungen, damit jede spätere Abweichung sichtbar wird */
+const avSnapRooms = o => o.rooms.map(r => Object.assign(JSON.parse(JSON.stringify(Object.assign({}, r, { photos: [] }))), { gn: r.gruppe ? rGName(r) : '', ts: roomTasks(r).map(x => [x.t.id || '', x.t.name, x.code, x.t.cat]) }));
+function avDiff(o) {
+  const snap = o.av && o.av.snap; if (!snap) return null;
+  const cur = avSnapRooms(o), bm = new Map(snap.map(r => [r.id, r])), cm = new Map(cur.map(r => [r.id, r]));
+  const add = cur.filter(r => !bm.has(r.id)).map(r => ({ id: r.id, bez: r.bez, nr: r.nr, floor: r.floor, dispo: r.dispo, boden: r.boden, n: r.ts.length }));
+  const del = snap.filter(r => !cm.has(r.id)).map(r => ({ id: r.id, bez: r.bez, nr: r.nr, floor: r.floor, dispo: r.dispo, boden: r.boden }));
+  const chg = [];
+  cur.forEach(r => { const b = bm.get(r.id); if (!b) return; const items = [];
+    if ((b.bez || '') !== (r.bez || '') || (b.nr || '') !== (r.nr || '')) items.push({ k: 'name', from: (b.bez || '') + (b.nr ? ' ' + b.nr : '') });
+    if (b.dispo !== r.dispo) items.push({ k: 'dispo', from: b.dispo, to: r.dispo });
+    if ((b.boden || '') !== (r.boden || '')) items.push({ k: 'boden', from: b.boden, to: r.boden });
+    const key = t => t[0] || 'x:' + String(t[1]).trim().toLowerCase(), bt = new Map(b.ts.map(t => [key(t), t])), ct = new Map(r.ts.map(t => [key(t), t]));
+    ct.forEach((t, k) => { const o0 = bt.get(k); if (!o0) items.push({ k: 'add', id: t[0], name: t[1], code: t[2] }); else if (o0[2] !== t[2] && !(b.dispo !== r.dispo && o0[2] === b.dispo && t[2] === r.dispo)) items.push({ k: 'code', id: t[0], name: t[1], from: o0[2], code: t[2] }); });
+    bt.forEach((t, k) => { if (!ct.has(k)) items.push({ k: 'del', id: t[0], name: t[1], code: t[2] }); });
+    if (items.length) chg.push({ id: r.id, bez: r.bez, nr: r.nr, floor: r.floor, items });
+  });
+  return { add, del, chg, n: add.length + del.length + chg.length };
+}
+const AV_TX = {
+  de: { head: d => 'Anpassung ab ' + d, add: 'Neu', del: 'Entfällt', chg: 'Geändert', newRoom: 'neuer Raum', whole: 'ganzer Raum', clean: 'Reinigung', boden: 'Bodenbelag', name: 'bisher', more: n => `und ${n} weitere Punkte`, foot: 'Details im angehängten Leistungsverzeichnis.' },
+  es: { head: d => 'Cambio a partir del ' + d, add: 'Nuevo', del: 'Se elimina', chg: 'Modificado', newRoom: 'sala nueva', whole: 'sala completa', clean: 'Limpieza', boden: 'Suelo', name: 'antes', more: n => `y ${n} puntos más`, foot: 'Detalles en el plan de servicios adjunto.' },
+  pt: { head: d => 'Alteração a partir de ' + d, add: 'Novo', del: 'Deixa de ser feito', chg: 'Alterado', newRoom: 'sala nova', whole: 'sala completa', clean: 'Limpeza', boden: 'Pavimento', name: 'antes', more: n => `e mais ${n} pontos`, foot: 'Detalhes no plano de serviços em anexo.' }
+};
+/* Änderungen als Zeilen [Räume, Text] je Abschnitt; gleiche Änderung in mehreren Räumen wird zusammengefasst */
+function avChgRows(o, lang = 'de', df) {
+  df = df || avDiff(o); if (!df) return { add: [], del: [], chg: [] };
+  const T = AV_TX[lang] || AV_TX.de, rn = r => (r.bez || 'Raum') + (r.nr ? ' ' + r.nr : '') + (r.floor ? ' (' + TR.floor(lang, r.floor) + ')' : '');
+  const dl = c => DISPO_BY[c] ? TR.dispo(lang, DISPO_BY[c]) : c, tn = it => it.id && TASKS[it.id] && TASKS[it.id].name === it.name ? TR.task(lang, TASKS[it.id]) : it.name, bo = b => b ? TR.boden(lang, b) : '–';
+  const acc = { add: new Map(), del: new Map(), chg: new Map() }, put = (sec, txt, room) => { const m = acc[sec]; if (!m.has(txt)) m.set(txt, []); m.get(txt).push(room); };
+  df.add.forEach(r => put('add', `${T.newRoom}, ${bo(r.boden)}, ${dl(r.dispo)}`, rn(r)));
+  df.del.forEach(r => put('del', T.whole, rn(r)));
+  df.chg.forEach(c => c.items.forEach(it => {
+    if (it.k === 'add') put('add', `${tn(it)} (${dl(it.code)})`, rn(c));
+    else if (it.k === 'del') put('del', tn(it), rn(c));
+    else if (it.k === 'code') put('chg', `${tn(it)}: ${dl(it.from)} → ${dl(it.code)}`, rn(c));
+    else if (it.k === 'dispo') put('chg', `${T.clean}: ${dl(it.from)} → ${dl(it.to)}`, rn(c));
+    else if (it.k === 'boden') put('chg', `${T.boden}: ${bo(it.from)} → ${bo(it.to)}`, rn(c));
+    else if (it.k === 'name') put('chg', `${T.name}: ${it.from}`, rn(c));
+  }));
+  const out = {}; ['add', 'del', 'chg'].forEach(k => { out[k] = [...acc[k].entries()].map(([txt, rooms]) => [rooms.join(', '), txt]); });
+  return out;
+}
+const avLines = (o, lang, df) => { const r = avChgRows(o, lang, df), f = x => x[0] + ': ' + x[1]; return { add: r.add.map(f), del: r.del.map(f), chg: r.chg.map(f) }; };
+const avSumTxt = df => { if (!df) return 'kein Vergleich möglich'; if (!df.n) return 'keine Änderung'; const p = (n, a, b) => n ? `${n} ${n === 1 ? a : b}` : ''; return [p(df.add.length, 'Raum neu', 'Räume neu'), p(df.del.length, 'Raum entfällt', 'Räume entfallen'), p(df.chg.length, 'Raum geändert', 'Räume geändert')].filter(Boolean).join(' · '); };
+/* Nachricht für den Kundenchat: Deutsch, Spanisch, Portugiesisch, je höchstens 10 Zeilen */
+function avBkText(o, vbTxt, df) {
+  return ['de', 'es', 'pt'].map(l => { const T = AV_TX[l], L = avLines(o, l, df), part = (t, a) => a.length ? a.slice(0, 10).map(x => t + ': ' + x).concat(a.length > 10 ? [T.more(a.length - 10)] : []) : [];
+    return [l.toUpperCase() + ' · ' + T.head(vbTxt)].concat(part(T.add, L.add), part(T.del, L.del), part(T.chg, L.chg), [T.foot]).join('\n'); }).join('\n\n').slice(0, 3900);
+}
+function renderAvv() {
+  avObjs().forEach(o => { if (!o.av.snap && Array.isArray(o.av.baseIds)) { const ids = new Set(o.av.baseIds); o.av.snap = avSnapRooms(o).filter(r => ids.has(r.id)); delete o.av.baseIds; save(); } });
+  const el = $('[data-view="avv"]'), q = (UI.avQ || '').toLowerCase();
+  const rows = avObjs().filter(o => !q || (custOf(o).firma + ' ' + (o.nr || '') + ' ' + o.adresse).toLowerCase().includes(q)).sort((a, b) => (b.av.at || b.created || '').localeCompare(a.av.at || a.created || '') || custOf(a).firma.localeCompare(custOf(b).firma));
+  const neu = o => { const d = o.av.draft || {}, v = avcNum(d.bestehend) + avcNum(d.erweiterung); return v ? fmtN(v, 2) : '–'; };
+  el.innerHTML = phead('Unterhaltsreinigung', 'Anpassungsverträge', 'Bestehende Verträge erweitern oder reduzieren: Leistungsverzeichnis einlesen, anpassen, vom Kunden online unterschreiben lassen.', `<button class="btn btn-p" data-act="avOpen">${ico('i-plus')}Neuer Anpassungsvertrag</button>`) + `
+  <div class="content"><div class="toolbar"><div class="search"><svg><use href="#i-search"/></svg><input id="avQ" type="search" placeholder="Kunde oder Objektnummer" value="${esc(UI.avQ || '')}" data-q="avQ" aria-label="Anpassungsverträge suchen"></div></div>
+  <div class="card tablewrap offt">${rows.length ? `<table><thead><tr><th>Objekt-Nr.</th><th>Kunde</th><th>Anpassung</th><th style="text-align:right">Neu CHF/Monat</th><th>Status</th><th style="text-align:right">Aktion</th></tr></thead><tbody>
+    ${rows.map(o => { const st = avStatus(o), df = avDiff(o); return `<tr data-act="avEdit" data-id="${o.id}"><td><b>${esc(o.nr || '–')}</b></td><td>${esc(custOf(o).firma)}<div class="muted small">${esc(o.adresse || '')}</div></td><td class="muted">${esc(avSumTxt(df))}</td><td class="num" style="text-align:right">${neu(o)}</td><td><span class="badge ${st[1]}">${esc(st[0])}</span></td><td style="text-align:right;white-space:nowrap"><button class="btn btn-p btn-sm" data-act="avEdit" data-id="${o.id}">${o.av.signed ? 'Ansehen' : o.av.sent ? 'Öffnen' : 'Fortsetzen'}</button>${o.av.sent ? '' : ` <button class="btn btn-g btn-sm" data-act="objDel" data-id="${o.id}" aria-label="Entwurf löschen" title="Entwurf löschen">${ico('i-trash', 16)}</button>`}</td></tr>`; }).join('')}</tbody></table>
+    <div class="mlist">${rows.map(o => { const st = avStatus(o); return `<div class="mrow" data-act="avEdit" data-id="${o.id}"><div class="tx"><b>${esc(custOf(o).firma)}</b><small>${esc(o.nr || '')} · ${esc(avSumTxt(avDiff(o)))}</small></div><span class="badge ${st[1]}">${esc(st[0])}</span><svg style="width:18px;height:18px;color:var(--cs-fg-2)"><use href="#i-chev"/></svg></div>`; }).join('')}</div>`
+    : emptyState('Noch kein Anpassungsvertrag. Mit «Neuer Anpassungsvertrag» das bestehende Leistungsverzeichnis als PDF einlesen.')}</div></div>`;
+  hydrateIcons(el);
+}
+function avListHtml(t, arr, cls = '') { return arr.length ? `<div class="avch ${cls}"><b>${t}</b><ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; }
+function renderAvMask(el, o) {
+  /* Früher eingelesene Verträge ohne Vergleichsstand: die damals eingelesenen Räume (o.av.baseIds) gelten als Ausgangslage */
+  if (!o.av.snap && Array.isArray(o.av.baseIds)) { const ids = new Set(o.av.baseIds); o.av.snap = avSnapRooms(o).filter(r => ids.has(r.id)); delete o.av.baseIds; save(); }
+  const cu = custOf(o), df = avDiff(o), step = o.lvEditing ? 2 : 3, st = avStatus(o);
+  if (UI.secFor !== o.id) { UI.sec = {}; UI.secFor = o.id; UI.avChat = null; }
+  const floors = [...new Set(o.rooms.map(r => r.floor))];
+  if (UI.floor !== 'Alle' && !floors.includes(UI.floor) && !floorsOf(o).includes(UI.floor)) UI.floor = 'Alle';
+  const inG = () => true, shown = o.rooms.filter(r => UI.floor === 'Alle' || r.floor === UI.floor), grouped = {}; shown.forEach(r => (grouped[r.floor] = grouped[r.floor] || []).push(r));
+  const steps = `<div class="avsteps"><div class="ok"><b>1 Einlesen</b><span>Altes Leistungsverzeichnis</span></div><button type="button" class="${step === 2 ? 'on' : 'ok'}" data-act="avBack" ${step === 2 ? 'aria-current="step"' : ''}><b>2 Anpassen</b><span>Räume und Leistungen</span></button><button type="button" class="${step === 3 ? 'on' : ''}" data-act="avNext" ${step === 3 ? 'aria-current="step"' : ''}><b>3 Vertrag und Versand</b><span>Preis, Beginn, Unterschrift</span></button></div>`;
+  const head = phead(`Anpassungsvertrag · ${esc(o.nr || 'ohne Nummer')}`, esc(cu.firma || 'Anpassungsvertrag'), esc(o.adresse || ''), `<span class="badge ${st[1]}" style="align-self:center">${esc(st[0])}</span>`);
+  const back = `<button class="btn btn-g btn-sm" data-act="go" data-v="avv" style="margin:-6px 0 10px -10px">${ico('i-back')}Alle Anpassungsverträge</button>`;
+  if (step === 2) {
+    const gone = df ? df.del : [];
+    el.innerHTML = head + `<div class="content">${back}${steps}
+    <form class="form" id="besForm" novalidate style="max-width:880px">
+      <div class="card fsec"><h2>Kunde und Vertrag</h2>
+        <div class="frow">${fieldHtml('avNrIn', 'Objektnummer (wird zur Vertragsnummer)', o.nr || '', 'data-avnr="1" autocomplete="off" placeholder="z. B. 4434"', true)}${fieldHtml('bFirma', 'Firmenname', cu.firma, 'data-c="firma" autocomplete="organization"', true)}</div>
+        ${fieldHtml('bAdresse', 'Objektadresse (Adresse und Ortschaft)', o.adresse, 'data-o="adresse"', true)}
+        <div class="frow" style="grid-template-columns:120px 1fr 1fr"><div class="field"><label for="bAnrede">Anrede</label><select id="bAnrede" data-c="anrede">${['', 'Herr', 'Frau'].map(a => `<option value="${a}" ${(cu.anrede || '') === a ? 'selected' : ''}>${a || '–'}</option>`).join('')}</select></div>${fieldHtml('bKontakt', 'Ansprechperson (unterschreibt)', cu.kontakt, 'data-c="kontakt" autocomplete="off"')}${fieldHtml('bMail', 'E-Mail', cu.email, 'data-c="email" inputmode="email"', false, 'email')}</div>
+      </div>
+      <div class="card fsec"><h2>Räume und Leistungen</h2><p class="hint">Raum antippen, um Leistungen, Häufigkeit oder Boden zu ändern. Neue Räume unten hinzufügen. Das Tool vergleicht alles mit dem eingelesenen Stand.</p>
+        <div class="infobox" style="margin-bottom:12px" id="avSum">${ico('i-info')}<div><b>Änderungen bisher:</b> ${esc(avSumTxt(df))}</div></div>
+        ${raumInnerHtml(o, false, inG, grouped)}
+        ${gone.length ? `<div class="sec-t" style="margin-top:14px">Entfällt (${gone.length})</div>${gone.map(r => `<div class="rwrap avgone"><div class="rrow" style="cursor:default"><div class="tx"><b><s>${esc(r.bez || 'Raum')}${r.nr ? ' ' + esc(r.nr) : ''}</s> <span class="badge b-err">Entfällt</span></b><small>${esc(r.floor || '')} · ${esc(r.boden || '–')} · ${esc(DISPO_BY[r.dispo]?.label || r.dispo)}</small></div><button type="button" class="btn btn-s btn-sm" data-act="avRestore" data-id="${r.id}">Zurückholen</button></div></div>`).join('')}` : ''}
+      </div>
+      <div id="formErr"></div>
+      <div class="factions" style="margin-top:4px;justify-content:flex-end"><button type="button" class="btn btn-p" data-act="avNext">Weiter zum Vertrag</button></div>
+    </form></div>`;
+    hydrateIcons(el); return;
+  }
+  const d = UI.avc = UI.avc && UI.avc.oid === o.id ? UI.avc : Object.assign({ oid: o.id }, avcDefaults(o)), n = v => String(v == null ? '' : v);
+  const f = (id, label, key, attrs = '', type = 'text') => `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="${type}" data-avc="${key}" value="${esc(n(d[key]))}" ${attrs} autocomplete="off"></div>`;
+  const tot = avcNum(d.bestehend) + avcNum(d.erweiterung), L = avLines(o, 'de', df), ch = o.av.chat, uc = UI.avChat || {}, sg = o.av.signed, bk = o.av.bk;
+  el.innerHTML = head + `<div class="content">${back}${steps}<div class="form" style="max-width:880px">
+    ${sg ? `<div class="card fsec"><h2>Unterschrieben</h2><div class="infobox">${ico('i-ok')}<div>Unterzeichnet am <b>${esc(sg.atTxt || fmtDay(sg.at))}</b> von <b>${esc(sg.name)}${sg.funktion ? ', ' + esc(sg.funktion) : ''}</b> (${esc(sg.email || '')}). ${sg.pdf ? `<a href="${esc(sg.pdf)}" target="_blank" rel="noopener">Unterschriebenen Vertrag öffnen</a>` : ''}</div></div>${bk ? `<div class="${bk.errors && bk.errors.length ? 'warnbox' : 'infobox'}" style="margin-top:10px">${ico(bk.errors && bk.errors.length ? 'i-warn' : 'i-ok')}<div><b>Kundenchat${bk.chat ? ' «' + esc(bk.chat) + '»' : ''}:</b> ${bk.errors && bk.errors.length ? 'Nicht alles kam an. ' + esc(bk.errors.join(' | ')) + ' Bitte das Team bei Bedarf von Hand informieren.' : 'Info an das Team und Leistungsverzeichnis in Deutsch, Spanisch und Portugiesisch gesendet.'}</div></div>` : ''}</div>` : ''}
+    <div class="card fsec"><h2>Was sich ändert</h2>${df && df.n ? avListHtml('Neu dazu', L.add, 'add') + avListHtml('Entfällt', L.del, 'del') + avListHtml('Geändert', L.chg) : `<p class="muted">${df ? 'Gegenüber dem eingelesenen Stand wurde nichts geändert.' : 'Für diesen Vertrag gibt es keinen eingelesenen Vergleichsstand.'}</p>`}
+      <p class="hint" style="margin-top:8px">Diese Übersicht kommt als eigene Seite ins Dokument. Neue Räume und Leistungen sind im Raumbuch und Leistungsverzeichnis markiert.</p>
+      ${sg ? '' : `<button type="button" class="btn btn-s btn-sm" data-act="avBack">${ico('i-back', 16)}Räume und Leistungen anpassen</button>`}</div>
+    <div class="card fsec"><h2>Vertrag</h2>
+      <div class="frow">${f('acRef', 'Vertragsnummer (Objektnummer)', 'ref')}${f('acVb', 'Gültig ab', 'vb', '', 'date')}</div>
+      ${f('acTit', 'Titel der Leistung', 'titel')}<div class="frow">${f('acFirma', 'Auftraggeber', 'firma')}${f('acUnt', 'Unterzeichner Auftraggeber', 'unterzeichner')}</div>
+      <div class="field"><label for="acAdr">Adresse</label><textarea id="acAdr" data-avc="adresse" rows="2">${esc(n(d.adresse))}</textarea></div>
+      <div class="sec-t">Preis (CHF pro Monat, exkl. MwSt.)</div>
+      <div class="frow">${f('acBe', 'Bestehende Monatspauschale', 'bestehend', 'inputmode="decimal" placeholder="z. B. 1142.55"')}${f('acEx', 'Anpassung (Erweiterung plus, Reduktion minus)', 'erweiterung', 'inputmode="decimal" placeholder="z. B. 347.30 oder -120"')}</div>
+      <div class="infobox">${ico('i-info')}<div>Total neue Monatspauschale: <b id="acTot">${tot ? chf(tot, 2) : 'bitte Preise eintragen'}</b></div></div></div>
+    <div class="card fsec"><h2>Kundenchat in Beekeeper</h2><p class="hint">Sobald der Kunde unterschrieben hat, gehen eine Info an das Team und das angepasste Leistungsverzeichnis ohne Preise in Deutsch, Spanisch und Portugiesisch in diesen Chat.</p>
+      ${ch ? `<div class="infobox">${ico('i-ok')}<div>Gewählter Chat: <b>${esc(ch.title || ch.id)}</b> <button type="button" class="lnk" data-act="avChatClear">ändern</button></div></div>`
+        : `<div class="frow" style="grid-template-columns:1fr auto;align-items:end"><div class="field"><label for="avChatQ">Chat nach Namen suchen</label><input id="avChatQ" value="${esc(uc.q != null ? uc.q : cu.firma || '')}" autocomplete="off"></div><button type="button" class="btn btn-s" data-act="avChatFind" style="margin-bottom:14px"><span class="ld" data-loader></span>Suchen</button></div>
+        ${(uc.res || []).length ? `<div class="chips" style="margin-bottom:10px">${uc.res.map(c => `<button type="button" class="chip" data-act="avChatPick" data-id="${esc(c.id)}" data-t="${esc(c.title)}">${esc(c.title)}</button>`).join('')}</div>` : ''}
+        ${uc.msg ? `<div class="warnbox" style="margin-bottom:10px">${ico('i-warn')}<div>${esc(uc.msg)}</div></div>` : ''}
+        <div class="frow" style="grid-template-columns:1fr auto;align-items:end"><div class="field"><label for="avChatId">Oder Link bzw. ID des Chats aus Beekeeper einfügen</label><input id="avChatId" placeholder="https://clean-service.ch.beekeeper.io/…" autocomplete="off"></div><button type="button" class="btn btn-s" data-act="avChatCheck" style="margin-bottom:14px"><span class="ld" data-loader></span>Prüfen</button></div>`}</div>
+    <div class="card fsec"><h2>Versand</h2>
+      ${f('acTo', 'E-Mail des Kunden', 'to', '', 'email')}${f('acBet', 'Betreff', 'betreff')}
+      <div class="field"><label for="acTxt">Text</label><textarea id="acTxt" data-avc="text" rows="7">${esc(n(d.text))}</textarea><span class="small muted">Der Knopf «Anpassungsvertrag online unterzeichnen» wird beim Versand an den Kunden automatisch eingefügt.</span></div>
+      ${o.av.sign && o.av.sign.url && !sg ? `<div class="infobox">${ico('i-info')}<div>Link zur Unterschrift: <a href="${esc(o.av.sign.url)}" target="_blank" rel="noopener">${esc(o.av.sign.url)}</a></div></div>` : ''}
+      ${d.err ? `<div class="warnbox">${ico('i-warn')}<div>${esc(d.err)}</div></div>` : ''}${d.ok ? `<div class="infobox">${ico('i-ok')}<div>${esc(d.ok)}</div></div>` : ''}
+      <div class="factions" style="margin-top:10px"><button type="button" class="btn btn-s" data-act="avcPrev"><span class="ld" data-loader></span>PDF ansehen</button><button type="button" class="btn btn-s" data-act="avcSend" data-to="unterhalt@clean-service.ch"><span class="ld" data-loader></span>Zur Freigabe an unterhalt@</button>${sg ? '' : `<button type="button" class="btn btn-p" data-act="avSignSend" style="margin-left:auto"><span class="ld" data-loader></span>${ico('i-send')}${o.av.sent && o.av.sent.sign ? 'Erneut zur Unterschrift senden' : 'Zur Unterschrift an den Kunden senden'}</button>`}</div></div>
+  </div></div>`;
+  hydrateIcons(el);
+}
+async function avUp(key, part, bytes) { const CH = 600000, tot = Math.max(1, Math.ceil(bytes.length / CH)); for (let i = 0; i < tot; i++) { const r = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ avs: 'up', key, part, idx: i, total: tot, b64: b64OfBytes(bytes.subarray(i * CH, (i + 1) * CH)) }) }); if (!r.ok) throw new Error('Übertragung ' + part + ' fehlgeschlagen'); } }
+async function avSignSend(el) {
+  const d = UI.avc, o = objOf(d && d.oid); if (!o) return; const cu = custOf(o), to = String(d.to || '').trim(), fail = m => { d.err = m; d.ok = ''; renderBes(); };
+  if (!String(d.ref || '').trim()) return fail('Bitte die Vertragsnummer (Objektnummer) eintragen.');
+  if (!isMail(to)) return fail('Bitte die E-Mail-Adresse des Kunden eintragen.');
+  if (!avcNum(d.erweiterung)) return fail('Bitte den Betrag der Anpassung eintragen (Reduktion mit Minus).');
+  if (!BE_ON) return fail('Der Versand braucht die Serveranbindung.');
+  el.classList.add('busy'); el.disabled = true; BE_BUSY++; d.err = ''; d.ok = '';
+  try {
+    const key = avKey(o), df = avDiff(o), bytes = await avcPdf(o, d), vbTxt = avDate(d.vb) || 'Vereinbarung';
+    await avUp(key, 'pdf', bytes);
+    for (const lang of ['de', 'es', 'pt']) { const doc = await buildLvPdf(o, lang); await avUp(key, 'lv-' + lang, await doc.save({ useObjectStreams: true })); }
+    const L = avLines(o, 'de', df), du = isDu(o);
+    const snap = { objId: o.id, nr: String(d.ref).trim(), firma: d.firma, adresse: d.adresse, titel: d.titel, email: to, unterzeichner: d.unterzeichner || '', gruss: du ? duSal(cu) : salutation(cu, 'de'), du, av: avcData(o, d), avPages: d._avPages || 1,
+      bestehend: avcNum(d.bestehend), erweiterung: avcNum(d.erweiterung), tot: avcNum(d.bestehend) + avcNum(d.erweiterung), vbTxt, chat: o.av.chat || null, changes: L, aend: [].concat(L.add.map(x => 'Neu: ' + x), L.del.map(x => 'Entfällt: ' + x), L.chg.map(x => 'Geändert: ' + x)).slice(0, 40).join('\n'), bkText: avBkText(o, vbTxt, df) };
+    const r0 = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ avs: 'put', key, snap, reset: true }) }), j0 = await r0.json().catch(() => ({})); if (!r0.ok || !j0.url) throw new Error(j0.error || 'Link zur Unterschrift konnte nicht erstellt werden');
+    const name = 'tmp-av-' + String(o.id).replace(/[^\w\-]/g, ''), CH = 600000, tot = Math.ceil(bytes.length / CH);
+    for (let i = 0; i < tot; i++) { const r = await beApi('/api/stash', { method: 'POST', body: JSON.stringify({ name, idx: i, total: tot, b64: b64OfBytes(bytes.subarray(i * CH, (i + 1) * CH)) }) }); if (!r.ok) throw new Error('PDF-Übertragung fehlgeschlagen'); }
+    const text = String(d.text || '').replace(/\s+$/, '') + `\n\n[[BTN:Anpassungsvertrag online unterzeichnen|${j0.url}|${du ? 'Der Link ist persönlich für Dich.' : 'Der Link ist persönlich für Sie.'}]]`;
+    const r = await beApi('/api/send', { method: 'POST', body: JSON.stringify({ to, subject: d.betreff, text, kind: 'av', objectId: o.id, filename: 'Anpassungsvertrag_' + safeName(d.ref) + '_' + safeName(d.firma) + '.pdf', stash: name }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+    const o2 = objOf(o.id) || o; o2.av = Object.assign(o2.av || {}, { sent: { at: isoDay(TODAY), to, sign: true }, sign: { url: j0.url }, draft: Object.assign({}, o2.av.draft || {}, { ref: d.ref, vb: d.vb, bestehend: d.bestehend, erweiterung: d.erweiterung, titel: d.titel }) }); delete o2.av.signed; delete o2.av.bk;
+    logO(o2, `Anpassungsvertrag ${d.ref} zur Online-Unterschrift an ${to} gesendet` + (o2.av.chat ? '' : ' (ohne Kundenchat)')); save();
+    toast('Anpassungsvertrag gesendet an ' + to, 'sent'); d.ok = 'Zur Unterschrift gesendet an ' + to + '.' + (o2.av.chat ? '' : ' Es ist noch kein Kundenchat gewählt: Nach der Unterschrift geht dann nichts in Beekeeper.');
+  } catch (e) { console.error(e); d.err = 'Senden fehlgeschlagen: ' + (e.message || e); }
+  BE_BUSY--; renderBes();
+}
+const RENDER = { hoff: renderHoff, hver: renderHver, hkun: renderHkun, vak: renderVak, ver: renderVer, dash: renderDash, bes: renderBes, obj: renderObj, doc: renderDoc, off: renderOff, kun: renderKun, avv: renderAvv, set: renderSet };
 const rGName = r => { const n = r && String(r.gName || '').trim(); if (n && !/^Sanitäre Räume( \/ (Toiletten|WC))?( \d×)?$/i.test(n)) return n; return r && GROUP[r.gruppe] ? GROUP[r.gruppe].name : ''; };
 function applyGroupNames() { try { registerCustomGroups(); } catch (e) {} const gn = (S && S.settings && S.settings.groupNames) || {}; Object.keys(GROUP).forEach(c => { const g = GROUP[c]; if (g.orig == null) g.orig = g.name; g.name = (gn[c] || '').trim() || g.orig; }); }
 function render() { if (!READY) return; applyGroupNames(); RENDER[UI.view](); }
 function go(v, keepPanel) {
   UI.view = v; if (!keepPanel) closePanel(true);
   $$('[data-view]').forEach(s => s.classList.toggle('on', s.dataset.view === v));
-  const navKey = v === 'doc' ? 'off' : (v === 'bes' && curObj() && curObj().lvEditing) ? 'kun' : v;
+  const navKey = v === 'doc' ? 'off' : (v === 'bes' && curObj() && curObj().av) ? 'avv' : (v === 'bes' && curObj() && curObj().lvEditing) ? 'kun' : v;
   $$('.nav-i[data-go], .dnav[data-go]').forEach(b => b.dataset.go === navKey ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   closeDrawer(); render(); window.scrollTo({ top: 0 });
 }
@@ -4080,10 +4252,10 @@ function avImport() {
     return { id: uid(), floor: avFloor(r.floor), bez: r.bez, nr: r.nr || '', gruppe: g, flaeche: fl > 0 ? fl : null, boden: bo, bodenT: bodenCustom(bo) ? (/textil|teppich/i.test(r.boden) ? 'textil' : 'hart') : null, dispo: dp, custom: null, notiz: '', photos: [] }; });
   const o = { id: 'o' + uid(), customerId: cu.id, name: '', objNr: nr, nr, adresse: d.adresse.trim(), besDatum: isoDay(TODAY), besZeit: '', verkaeufer: (teamList()[0] || {}).name || '', vEmail: '', hinweis: '', calOff: true, calOffLogged: true, art: '',
     days: ['Mo','Di','Mi','Do','Fr'], zeit: '', rate: S.settings.rate, pauschale: null, wasch: false, spezial: false, diverses: '', photos: [], skizze: [], signature: null,
-    status: 'gewonnen', created: isoDay(TODAY), sent: null, rooms, av: { ref: nr, from: P.objNr || nr, at: isoDay(TODAY) },
+    status: 'gewonnen', created: isoDay(TODAY), sent: null, rooms, av: { ref: nr, from: P.objNr || nr, at: isoDay(TODAY) }, aktiv: true,
     log: [[isoDay(TODAY), `Leistungsverzeichnis aus altem System übernommen (${rooms.length} Räume, ${P.groups.length} Reinigungsgruppen) für Anpassungsvertrag`]] };
-  S.objects.push(o); LVSNAP[o.id] = JSON.parse(JSON.stringify({ ...o, log: undefined })); o.lvEditing = true; save();
-  UI.cur = o.id; UI.floor = 'Alle'; UI.av = null; closePanel(true); go('bes'); toast(`${rooms.length} Räume übernommen. Leistungsverzeichnis anpassen, dann Vertrag erstellen.`, 'check');
+  S.objects.push(o); o.av.snap = avSnapRooms(o); LVSNAP[o.id] = JSON.parse(JSON.stringify({ ...o, log: undefined })); o.lvEditing = true; save();
+  UI.cur = o.id; UI.floor = 'Alle'; UI.av = null; UI.avc = null; closePanel(true); go('bes'); toast(`${rooms.length} Räume übernommen. Jetzt Räume und Leistungen anpassen.`, 'check');
 }
 function avPickPdf() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf';
@@ -4109,15 +4281,16 @@ function avPanelHtml() {
     ${P ? `<div class="infobox" style="margin-top:10px">${ico('i-info')}<div>Gelesen: <b>${P.rooms.length} Räume</b>, <b>${P.groups.length} Reinigungsgruppen</b> mit ${nIt} Leistungen. Bitte unten prüfen.${P.ocr ? ' Dieses PDF enthält keinen lesbaren Text, es wurde per Texterkennung gelesen. Bezeichnungen und Reinigungsgruppen nach dem Übernehmen kurz kontrollieren.' : ''}</div></div>
     <div class="sec-t">2 · Kunde und Objekt</div>
     ${f('avFirma', 'Firma <span class="req">*</span>', 'firma')}${f('avAdr', 'Adresse <span class="req">*</span>', 'adresse', 'Strasse, PLZ Ort')}
-    <div class="frow">${f('avNr', 'Vertrags- / Objektnummer <span class="req">*</span>', 'objNr')}${f('avKo', 'Ansprechperson (Unterzeichner)', 'kontakt')}</div>${f('avMail', 'E-Mail des Kunden', 'email', 'optional')}` : ''}
-  </div><div class="panel-f"><button class="btn btn-p" data-act="avImport" style="margin-left:auto" ${P ? '' : 'disabled'}>${ico('i-doc', 16)}Übernehmen und Leistungsverzeichnis anpassen</button></div>`;
+    <div class="frow">${f('avNr', 'Objektnummer (wird zur Vertragsnummer) <span class="req">*</span>', 'objNr', 'z. B. 4434')}${f('avKo', 'Ansprechperson (Unterzeichner)', 'kontakt')}</div>${f('avMail', 'E-Mail des Kunden', 'email', 'optional')}` : ''}
+  </div><div class="panel-f"><button class="btn btn-p" data-act="avImport" style="margin-left:auto" ${P ? '' : 'disabled'}>${ico('i-doc', 16)}Übernehmen und anpassen</button></div>`;
 }
 function avcDefaults(o) {
-  const cu = custOf(o), a = o.av, c = objCalc(o), base = +a.base || 0, delta = Math.max(0, Math.round((c.monthly - base) * 20) / 20);
-  const anr = cu.anrede === 'Frau' ? 'Sehr geehrte Frau ' : cu.anrede === 'Herr' ? 'Sehr geehrter Herr ' : 'Guten Tag ';
-  return Object.assign({ ref: a.ref || o.nr, firma: cu.firma, adresse: o.adresse || cu.adresse || '', unterzeichner: cu.kontakt || '', titel: 'Anpassung Unterhaltsreinigung', bestehend: '', erweiterung: delta, vb: avNextMonth(), to: 'unterhalt@clean-service.ch',
+  const cu = custOf(o), a = o.av, c = objCalc(o), base = +a.base || 0, delta = Math.round((c.monthly - base) * 20) / 20, df = avDiff(o), du = isDu(o);
+  const anr = du ? duSal(cu) : salutation(cu, 'de');
+  const tit = df && df.n ? (df.del.length && !df.add.length && !df.chg.some(x => x.items.some(i => i.k === 'add')) ? 'Reduktion Unterhaltsreinigung' : !df.del.length && !df.chg.some(x => x.items.some(i => i.k === 'del')) ? 'Erweiterung Unterhaltsreinigung' : 'Anpassung Unterhaltsreinigung') : 'Anpassung Unterhaltsreinigung';
+  return Object.assign({ ref: a.ref || o.nr, firma: cu.firma, adresse: o.adresse || cu.adresse || '', unterzeichner: cu.kontakt || '', titel: tit, bestehend: '', erweiterung: delta || '', vb: avNextMonth(), to: cu.email || '',
     betreff: `Anpassungsvertrag ${a.ref || o.nr} · ${cu.firma}`,
-    text: `${(anr + ((cu.anrede && cu.kontakt) ? cu.kontakt.split(' ').slice(-1)[0] : '')).trim()}\n\nBesten Dank für das Gespräch. Im Anhang finden Sie den Anpassungsvertrag mit dem angepassten Leistungsverzeichnis.\n\nBitte unterzeichnen Sie den Vertrag und senden Sie ihn uns zurück. Bei Fragen sind wir gerne für Sie da.`.replace(/\s+$/, '') }, a.draft || {});
+    text: du ? `${anr}\n\nBesten Dank für das Gespräch. Im Anhang findest Du den Anpassungsvertrag mit dem angepassten Leistungsverzeichnis. Die Änderungen sind auf der Seite «Was sich ändert» zusammengefasst und im Leistungsverzeichnis markiert.\n\nBei Fragen sind wir gerne für Dich da.` : `${anr}\n\nBesten Dank für das Gespräch. Im Anhang finden Sie den Anpassungsvertrag mit dem angepassten Leistungsverzeichnis. Die Änderungen sind auf der Seite «Was sich ändert» zusammengefasst und im Leistungsverzeichnis markiert.\n\nBei Fragen sind wir gerne für Sie da.` }, a.draft || {}, { ref: a.ref || o.nr });
 }
 function avcPanelHtml(oid) {
   const o = objOf(oid); if (!o) return ''; const d = UI.avc = UI.avc && UI.avc.oid === oid ? UI.avc : Object.assign({ oid }, avcDefaults(o));
@@ -4139,11 +4312,11 @@ function avcPanelHtml(oid) {
   </div><div class="panel-f"><button class="btn btn-s" data-act="avcPrev"><span class="ld" data-loader></span>PDF ansehen</button><button class="btn btn-p" data-act="avcSend" style="margin-left:auto"><span class="ld" data-loader></span>Vertrag senden</button></div>`;
 }
 const avcNum = v => { const x = parseFloat(String(v).replace(/[’'\s]/g, '').replace(',', '.')); return isFinite(x) ? x : 0; };
-const avcData = (o, d) => ({ nr: d.ref, ref: d.ref, firma: d.firma, adresse: d.adresse, titel: d.titel, bestehend: avcNum(d.bestehend), erweiterung: avcNum(d.erweiterung), vbTxt: avDate(d.vb) || 'Vereinbarung', datumTxt: avDate(isoDay(TODAY)), unterzeichner: d.unterzeichner });
+const avcData = (o, d) => ({ beilage: (avDiff(o) || {}).n ? 'gemäss beiliegender Änderungsübersicht und Leistungsverzeichnis' : '', nr: d.ref, ref: d.ref, firma: d.firma, adresse: d.adresse, titel: d.titel, bestehend: avcNum(d.bestehend), erweiterung: avcNum(d.erweiterung), vbTxt: avDate(d.vb) || 'Vereinbarung', datumTxt: avDate(isoDay(TODAY)), unterzeichner: d.unterzeichner });
 async function avcPdf(o, d) {
   const r = await beApi('/api/pdf', { method: 'POST', body: JSON.stringify({ av: avcData(o, d) }) });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'PDF ' + r.status); }
-  const doc = await window.PDFLib.PDFDocument.load(new Uint8Array(await r.arrayBuffer()));
+  const doc = await window.PDFLib.PDFDocument.load(new Uint8Array(await r.arrayBuffer())); d._avPages = doc.getPageCount();
   if (o.rooms.length) {
     /* Raumbuch, Leistungsverzeichnis und Legende im neuen Layout (Server); nur wenn das nicht geht, das bisherige Tabellenlayout */
     let lv = null;
@@ -4160,22 +4333,39 @@ async function avcPdf(o, d) {
 
 const ACT = {
   avOpen: () => { UI.av = {}; openPanel({ type: 'av', id: 'neu' }); },
+  avEdit: el => { const o = objOf(el.dataset.id); if (!o) return; UI.cur = o.id; UI.floor = 'Alle'; UI.avc = null; go('bes'); },
+  avNext: () => { const o = curObj(); if (!o || !o.av || !o.lvEditing) return; const c = objCalc(o), fe = $('#formErr'), bad = m => { if (fe) fe.innerHTML = `<div class="warnbox" style="margin:0 0 14px">${ico('i-warn')}<div>${m}</div></div>`; toast(m, 'warning'); };
+    if (!String(o.nr || '').trim()) { $('#f-avNrIn')?.classList.add('err'); $('#avNrIn')?.focus(); return bad('Bitte die Objektnummer eintragen. Sie wird zur Vertragsnummer.'); }
+    if (!String(custOf(o).firma || '').trim()) { $('#bFirma')?.focus(); return bad('Bitte den Firmennamen eintragen.'); }
+    if (!o.rooms.length || c.bad) return bad(!o.rooms.length ? 'Noch keine Räume erfasst.' : `${c.bad} ${c.bad === 1 ? 'Raum ist' : 'Räume sind'} unvollständig. Bitte die Reinigungsgruppe ergänzen.`);
+    o.lvRev = (o.lvRev || 0) + 1; delete o.lvEditing; delete LVSNAP[o.id]; logO(o, 'Leistungsverzeichnis für den Anpassungsvertrag gespeichert (' + avSumTxt(avDiff(o)) + ')'); save(); UI.avc = null; renderBes(); window.scrollTo({ top: 0 }); },
+  avBack: () => { const o = curObj(); if (!o || !o.av || o.lvEditing) return; if (o.av.signed) { toast('Dieser Vertrag ist unterschrieben. Für weitere Änderungen bitte einen neuen Anpassungsvertrag erstellen.', 'info'); return; } LVSNAP[o.id] = JSON.parse(JSON.stringify({ ...o, log: undefined })); o.lvEditing = true; save(); renderBes(); window.scrollTo({ top: 0 }); },
+  avRestore: el => { const o = curObj(), r = o && o.av && (o.av.snap || []).find(x => x.id === el.dataset.id); if (!r || o.rooms.some(x => x.id === r.id)) return; const c = JSON.parse(JSON.stringify(r)); delete c.ts; delete c.gn; o.rooms.push(c); save(); renderBes(); toast('Raum zurückgeholt', 'check'); },
+  avSignSend: el => avSignSend(el),
+  avChatFind: async el => { const o = curObj(); if (!o) return; const q = (($('#avChatQ') || {}).value || '').trim(); UI.avChat = { q, res: [], msg: '' }; if (q.length < 2) { UI.avChat.msg = 'Bitte mindestens zwei Buchstaben eingeben.'; return renderBes(); } el.classList.add('busy');
+    try { const j = await bkCall({ action: 'chatFind', q }); if (!j.ok) UI.avChat.msg = j.error || 'Suche nicht möglich.'; else { UI.avChat.res = j.chats || []; if (!UI.avChat.res.length) UI.avChat.msg = 'Kein Chat mit diesem Namen gefunden. Das Tool sieht nur Chats, in denen es Mitglied ist. Bitte den Link des Chats unten einfügen.'; } } catch (e) { UI.avChat.msg = 'Suche fehlgeschlagen: ' + (e.message || e); }
+    renderBes(); },
+  avChatPick: el => avChatSet({ id: el.dataset.id, title: el.dataset.t }),
+  avChatCheck: async el => { const v = (($('#avChatId') || {}).value || '').trim(); UI.avChat = Object.assign(UI.avChat || {}, { msg: '' }); if (!v) { UI.avChat.msg = 'Bitte den Link oder die ID des Chats einfügen.'; return renderBes(); } el.classList.add('busy');
+    try { const j = await bkCall({ action: 'chatCheck', chatId: v }); if (j.ok && j.chat) return avChatSet(j.chat); UI.avChat.msg = j.error || 'Chat nicht gefunden.'; } catch (e) { UI.avChat.msg = 'Prüfung fehlgeschlagen: ' + (e.message || e); }
+    renderBes(); },
+  avChatClear: () => avChatSet(null),
   avPick: () => avPickPdf(),
   avImport: () => avImport(),
   avcOpen: el => { UI.avc = null; closePanel(true); openPanel({ type: 'avc', id: el.dataset.id }); },
   avTo: el => { if (UI.avc) { UI.avc.to = el.dataset.v; const i = $('#acTo'); if (i) i.value = el.dataset.v; } },
   avcPrev: async el => { const o = objOf(UI.avc && UI.avc.oid); if (!o) return; el.classList.add('busy'); try { const b = await avcPdf(o, UI.avc), url = URL.createObjectURL(new Blob([b], { type: 'application/pdf' })); if (!window.open(url, '_blank')) await saveBlob(new Blob([b], { type: 'application/pdf' }), 'Anpassungsvertrag_' + safeName(UI.avc.ref) + '.pdf', o, 'Anpassungsvertrag-Vorschau erstellt'); } catch (e) { console.error(e); toast('PDF konnte nicht erstellt werden: ' + (e.message || ''), 'error'); } el.classList.remove('busy'); },
-  avcSend: async el => { const d = UI.avc, o = objOf(d && d.oid); if (!o) return; const to = String(d.to || '').trim();
-    if (!isMail(to)) { d.err = 'Bitte eine gültige E-Mail-Adresse beim Empfänger eintragen.'; d.ok = ''; renderPanel(true); return; }
-    if (!avcNum(d.erweiterung)) { d.err = 'Bitte den Preis der Erweiterung eintragen.'; d.ok = ''; renderPanel(true); return; }
+  avcSend: async el => { const d = UI.avc, o = objOf(d && d.oid); if (!o) return; const to = String(el.dataset.to || d.to || '').trim(), rr = () => UI.panel ? renderPanel(true) : renderBes();
+    if (!isMail(to)) { d.err = 'Bitte eine gültige E-Mail-Adresse beim Empfänger eintragen.'; d.ok = ''; rr(); return; }
+    if (!avcNum(d.erweiterung)) { d.err = 'Bitte den Betrag der Anpassung eintragen (Reduktion mit Minus).'; d.ok = ''; rr(); return; }
     el.classList.add('busy'); el.disabled = true; BE_BUSY++; d.err = ''; d.ok = '';
     try { const bytes = await avcPdf(o, d), name = 'tmp-av-' + String(o.id).replace(/[^\w\-]/g, ''), CH = 600000, tot = Math.ceil(bytes.length / CH);
       for (let i = 0; i < tot; i++) { const r = await beApi('/api/stash', { method: 'POST', body: JSON.stringify({ name, idx: i, total: tot, b64: b64OfBytes(bytes.subarray(i * CH, (i + 1) * CH)) }) }); if (!r.ok) throw new Error('PDF-Übertragung fehlgeschlagen'); }
       const r = await beApi('/api/send', { method: 'POST', body: JSON.stringify({ to, subject: d.betreff, text: d.text, kind: 'av', objectId: o.id, filename: 'Anpassungsvertrag_' + safeName(d.ref) + '_' + safeName(d.firma) + '.pdf', stash: name }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
-      o.av = Object.assign(o.av || {}, { sent: { at: isoDay(TODAY), to }, draft: { ref: d.ref, vb: d.vb, bestehend: d.bestehend, erweiterung: d.erweiterung } }); logO(o, `Anpassungsvertrag ${d.ref} an ${to} gesendet`); save(); toast('Anpassungsvertrag gesendet an ' + to, 'sent'); d.ok = 'Gesendet an ' + to + '.';
+      o.av = Object.assign(o.av || {}, { sent: o.av && o.av.sent && o.av.sent.sign ? o.av.sent : { at: isoDay(TODAY), to }, draft: Object.assign({}, (o.av && o.av.draft) || {}, { ref: d.ref, vb: d.vb, bestehend: d.bestehend, erweiterung: d.erweiterung }) }); logO(o, `Anpassungsvertrag ${d.ref} an ${to} gesendet`); save(); toast('Anpassungsvertrag gesendet an ' + to, 'sent'); d.ok = 'Gesendet an ' + to + '.';
     } catch (e) { console.error(e); d.err = 'Senden fehlgeschlagen: ' + (e.message || e); }
-    BE_BUSY--; el.disabled = false; el.classList.remove('busy'); renderPanel(true); },
+    BE_BUSY--; el.disabled = false; el.classList.remove('busy'); rr(); },
   go: el => go(el.dataset.v),
   newBes: () => planBes(),
   newBesFor: el => planBes(el.dataset.id),
@@ -4523,7 +4713,8 @@ document.addEventListener('input', e => {
   if (t.dataset.st) { const o = curObj(); if (!o) return; o.stdTage = o.stdTage || {}; o.stdTage[t.dataset.st] = num(t.value); save(); refreshBesLive(); return; }
   if (t.dataset.zt) { const o = curObj(); if (!o) return; o.zeiten = o.zeiten || {}; o.zeiten[t.dataset.zt] = t.value; save(); refreshBesLive(); return; }
   if (t.dataset.av && UI.av) { UI.av[t.dataset.av] = t.value; return; }
-  if (t.dataset.avc && UI.avc) { UI.avc[t.dataset.avc] = t.value; if (/^(bestehend|erweiterung)$/.test(t.dataset.avc)) { const x = $('#acTot'); if (x) { const v = avcNum(UI.avc.bestehend) + avcNum(UI.avc.erweiterung); x.textContent = v ? chf(v, 2) : 'bitte Preise eintragen'; } } return; }
+  if (t.dataset.avnr) { const o = curObj(); if (!o || !o.av) return; const v = t.value.trim(); o.nr = o.objNr = v; o.av.ref = v; if (o.av.draft) o.av.draft.ref = v; t.closest('.field')?.classList.remove('err'); save(); return; }
+  if (t.dataset.avc && UI.avc) { UI.avc[t.dataset.avc] = t.value; { const ao = objOf(UI.avc.oid); if (ao && ao.av && !/^(err|ok|oid)$/.test(t.dataset.avc)) { ao.av.draft = Object.assign({}, ao.av.draft || {}, { [t.dataset.avc]: t.value }); if (t.dataset.avc === 'ref') { const v = t.value.trim(); ao.nr = ao.objNr = v; ao.av.ref = v; } save(); } } if (/^(bestehend|erweiterung)$/.test(t.dataset.avc)) { const x = $('#acTot'); if (x) { const v = avcNum(UI.avc.bestehend) + avcNum(UI.avc.erweiterung); x.textContent = v ? chf(v, 2) : 'bitte Preise eintragen'; } } return; }
   if (t.dataset.kc) { const cu = S.customers.find(c => c.id === t.dataset.cid); if (cu) { cu[t.dataset.kc] = t.value; save(); } return; }
   if (t.dataset.sstr) { S.settings[t.dataset.sstr] = t.value; save(); return; }
   if (t.dataset.q) { UI[t.dataset.q] = t.value; const pos = t.selectionStart; RENDER[UI.view](); const n = $('#' + t.id); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} } return; }
@@ -4741,7 +4932,11 @@ function gebPrices(o, c) {
 }
 function uhDocData(o, url) {
   const cu = custOf(o), c = objCalc(o), sn = annSnap(o), seller = sellerOf(o);
-  const flOf = list => [...new Set(list.map(r => r.floor))].sort((a, b) => fRank(b) - fRank(a)).map(f => { const rs = list.filter(r => r.floor === f); return { f, h: rs.reduce((a, r) => a + roomCalc(r).hours, 0), rooms: rs.map(r => ({ bez: r.bez, nr: r.nr || '', boden: bodenCode(r.boden), dispo: r.dispo, fl: r.flaeche, g: r.gruppe || '', gn: r.gruppe ? rGName(r) : '', h: roomCalc(r).hours })) }; });
+  /* Anpassungsvertrag: Abweichungen zum eingelesenen Stand markieren (neuer Raum, geänderter Raum, neue oder geänderte Leistung) */
+  const avd = o.av && o.av.snap ? avDiff(o) : null, avNewR = new Set(avd ? avd.add.map(x => x.id) : []), avChgR = new Set(avd ? avd.chg.map(x => x.id) : []), avTk = {};
+  if (avd) avd.chg.forEach(c => c.items.forEach(it => { if (it.k === 'add' || it.k === 'code') (avTk[c.id] = avTk[c.id] || {})[String(it.name).trim().toLowerCase() + ':' + it.code] = it.k === 'add' ? 'neu' : 'chg'; }));
+  const avMk = x => { if (!avd || !x.ri) return null; const ids = [...x.ri], st = ids.map(id => avNewR.has(id) ? 'neu' : (avTk[id] || {})[String(x.name).trim().toLowerCase() + ':' + x.code] || ''); return st.every(v => v === 'neu') ? { mk: 'neu' } : st.some(v => v === 'neu') ? { mk: 'neuT', mkIn: ids.map((id, i) => st[i] === 'neu' ? x.rs[i] : null).filter(Boolean) } : st.some(v => v === 'chg') ? { mk: 'chg' } : null; };
+  const flOf = list => [...new Set(list.map(r => r.floor))].sort((a, b) => fRank(b) - fRank(a)).map(f => { const rs = list.filter(r => r.floor === f); return { f, h: rs.reduce((a, r) => a + roomCalc(r).hours, 0), rooms: rs.map(r => ({ mk: avNewR.has(r.id) ? 'neu' : avChgR.has(r.id) ? 'chg' : '', bez: r.bez, nr: r.nr || '', boden: bodenCode(r.boden), dispo: r.dispo, fl: r.flaeche, g: r.gruppe || '', gn: r.gruppe ? rGName(r) : '', h: roomCalc(r).hours })) }; });
   /* Mehrere Gebäude: je Gebäude ein Band (Gebäude A · Name) mit eigener Stundensumme, darunter die Geschosse */
   const rb = gebGroups(o).flatMap(x => x.g ? [{ gb: gebLabel(x), h: x.rooms.reduce((a, r) => a + roomCalc(r).hours, 0), area: x.rooms.reduce((a, r) => a + (r.flaeche || 0), 0) }].concat(flOf(x.rooms)) : flOf(x.rooms));
   const blocks = {}, rnm = r => String(r.bez || '').trim() + (r.nr ? ' ' + r.nr : '');
@@ -4754,7 +4949,7 @@ function uhDocData(o, url) {
   const nmCnt = {}; [...new Set(o.rooms.filter(r => r.gruppe && r.dispo !== 'E').map(r => r.gruppe))].forEach(g => { const k = (grpPlain((GROUP[g] || {}).name) || '').toLowerCase(); if (k) nmCnt[k] = (nmCnt[k] || 0) + 1; });
   const withRh = (g, nm) => { const base = grpPlain(nm || (GROUP[g] || {}).name) || ''; return base && nmCnt[base.toLowerCase()] > 1 && grpRh(g) ? base + ' ' + grpRh(g) : base; };
   Object.values(blocks).forEach(b => { b.nm = withRh(b.g, b.nm); });
-  const lv = Object.values(blocks).sort((a, b) => a.g.localeCompare(b.g) || (a.nm || '').localeCompare(b.nm || '')).map(b => { const co = []; const ts = [...b.tm.values()]; ts.forEach(x => { if (!co.includes(x.cat)) co.push(x.cat); }); return { g: b.g, nm: b.nm, rooms: b.rooms, ts: ts.map((x, i) => ({ x, i })).sort((a, c) => co.indexOf(a.x.cat) - co.indexOf(c.x.cat) || a.i - c.i).map(({ x }) => ({ cat: x.cat, name: x.name, code: x.code, f: x.f, nur: x.rs.length < b.rooms.length ? [...new Set(x.rs)] : null })) }; });
+  const lv = Object.values(blocks).sort((a, b) => a.g.localeCompare(b.g) || (a.nm || '').localeCompare(b.nm || '')).map(b => { const co = []; const ts = [...b.tm.values()]; ts.forEach(x => { if (!co.includes(x.cat)) co.push(x.cat); }); return { g: b.g, nm: b.nm, rooms: b.rooms, ts: ts.map((x, i) => ({ x, i })).sort((a, c) => co.indexOf(a.x.cat) - co.indexOf(c.x.cat) || a.i - c.i).map(({ x }) => Object.assign({ cat: x.cat, name: x.name, code: x.code, f: x.f, nur: x.rs.length < b.rooms.length ? [...new Set(x.rs)] : null }, avMk(x) || {})) }; });
   const used = [...new Set(o.rooms.map(r => r.gruppe).filter(Boolean))].sort().map(g => [g, withRh(g, '') || g]);
   const codes = new Set(); o.rooms.forEach(r => roomTasks(r).forEach(x => codes.add(x.code))); o.rooms.forEach(r => codes.add(r.dispo));
   const dispo = DISPO.filter(d => codes.has(d.code)).map(d => [d.code, d.label, d.code === 'B' ? 'nach Bedarf' : d.code === 'E' ? 'durch Kunde' : d.perYear + ' Ausführungen / Jahr']);
@@ -4766,7 +4961,7 @@ function uhDocData(o, url) {
   const mail = (String(seller.kontakt || '').match(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i) || [])[0] || 'unterhalt@clean-service.ch';
   const nr = o.nr || o.objNr || 'Entwurf';
   const pg = gebPrices(o, c);
-  return { pg, mx: c.mx || [], mode: 'offer', nrTxt: nr + (o.rev ? ' Rev. ' + o.rev : ''), datum: dt, gueltig: g6, firma: cu.firma || '', kontakt: cu.kontakt || '', anrede: cu.anrede || '', cuStrasse: (cuS || '').trim(), cuOrt: cuR.join(',').trim(), email: cu.email || '', gruss: sn.gruss,
+  return { avd: avd && avd.n ? avChgRows(o, 'de', avd) : null, pg, mx: c.mx || [], mode: 'offer', nrTxt: nr + (o.rev ? ' Rev. ' + o.rev : ''), datum: dt, gueltig: g6, firma: cu.firma || '', kontakt: cu.kontakt || '', anrede: cu.anrede || '', cuStrasse: (cuS || '').trim(), cuOrt: cuR.join(',').trim(), email: cu.email || '', gruss: sn.gruss,
     pby: +o.preisbindung === 2 ? 2 : 1, vertrag: o.vertrag === 'befristet' ? 'befristet' : '', von: o.vonDatum || '', bis: o.bisDatum || '', spez: o.spezielles || '', radr: o.radr || '', pers: o.personal || '', objekt: o.name || '', adresse: o.adresse || '', art: o.art || '', artBild: o.artBild || '', days, daysTxt: seq ? days[0] + '–' + days[days.length - 1] : days.join(', '), zeitTxt, zgrp: !!(zg && zg.length), zl: zg ? zg.map(x => x.d + ': ' + x.t) : [], start: sn.start || '',
     c: { annual: c.annual, monthly: c.monthly, base: c.base, hours: c.hours, area: c.area }, vars: sn.vars || [], rb, lv, used, dispo, bod,
     sonder: [...SLX.map(x => { const m = c.slm[x[0]]; return m && m.mode !== 'nein' && !(m.mode === 'pauschal' && m.unit.u === 'mon' && c[x[0]] > 0) ? { n: m.name || x[1], mode: m.mode, m2: m.m2, ep: m.ep, stk: m.stk, sep: m.sep, tot: c[x[0]] || 0, ul: m.unit.u === 'mon' ? 'pro Monat' : m.unit.u === 'and' && m.unit.t ? m.unit.t : 'pro Ausführung' } : null; }).filter(Boolean), ...c.sx.filter(x => !(x.mode === 'pauschal' && x.unit.u === 'mon')).map(x => ({ n: x.n, mode: x.mode, m2: x.m2, ep: x.ep, stk: x.stk, sep: x.sep, tot: x.p, ul: x.unit.u === 'mon' ? 'pro Monat' : x.unit.u === 'and' && x.unit.t ? x.unit.t : 'pro Ausführung' }))],

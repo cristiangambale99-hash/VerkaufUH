@@ -14,7 +14,7 @@ function html(d) {
   const sig = d.sig === false ? '' : (A.SIG ? '<img src="' + A.SIG + '" alt="">' : '');
   const ex = +d.erweiterung || 0, be = +d.bestehend || 0, tot = be + ex;
   const rows = (be ? '<tr><td>Monatspauschale für Unterhaltsreinigung (bestehend)</td><td class="num">' + chf(be) + '</td><td class="u">monatlich</td></tr>' : '')
-    + '<tr><td>' + escH(d.posText || 'Erweiterung gemäss Leistungsverzeichnis') + '</td><td class="num">' + chf(ex) + '</td><td class="u">monatlich</td></tr>'
+    + '<tr><td>' + escH(d.posText || (ex < 0 ? 'Reduktion gemäss Leistungsverzeichnis' : 'Erweiterung gemäss Leistungsverzeichnis')) + '</td><td class="num">' + chf(ex) + '</td><td class="u">monatlich</td></tr>'
     + (be ? '<tr class="t"><td>Total neue Monatspauschale</td><td class="num">' + chf(tot) + '</td><td class="u">monatlich</td></tr>' : '');
   const ref = d.ref ? escH(d.ref) : '';
   const body = '<div class="doc"><div class="pg lh" style="background:#fff url(' + A.LH + ') 0 0/100% 100% no-repeat"><div class="in av">'
@@ -22,13 +22,13 @@ function html(d) {
     + '<div class="pt"><div><div class="r">Auftragnehmer</div><b>Clean Service Scaramuzzo AG</b><br>Industriestrasse 5<br>8307 Effretikon</div>'
     + '<div><div class="r">Auftraggeber</div><b>' + escH(d.firma) + '</b><br>' + br(d.adresse) + '</div></div>'
     + '<h2>1 Leistungen</h2><p>Im Rahmen des vorliegenden Vertrages beauftragt der Auftraggeber den Auftragnehmer mit den folgenden Leistungen:</p>'
-    + '<div class="box" style="margin-top:3mm"><b>' + escH(d.titel || 'Anpassung Unterhaltsreinigung') + '</b><br><span class="note">gemäss beiliegendem Leistungsverzeichnis</span></div>'
+    + '<div class="box" style="margin-top:3mm"><b>' + escH(d.titel || 'Anpassung Unterhaltsreinigung') + '</b><br><span class="note">' + escH(d.beilage || 'gemäss beiliegendem Leistungsverzeichnis') + '</span></div>'
     + '<h2 style="margin-top:6mm">2 Finanzielle Bedingungen</h2><table class="pr" style="margin-bottom:3mm">' + rows + '</table><p class="note">Die oben genannten Preise verstehen sich exkl. MwSt.</p>'
     + '<h2 style="margin-top:6mm">3 Vertragsbeginn, Dauer und Auflösung</h2><p>Der vorliegende Vertrag tritt per ' + escH(d.vbTxt || 'Vereinbarung') + ' in Kraft.</p>'
     + (ref ? '<p>Sämtliche weiteren Konditionen werden vom Reinigungsvertrag ' + ref + ' übernommen.</p>' : '<p>Sämtliche weiteren Konditionen werden vom bestehenden Reinigungsvertrag übernommen.</p>')
     + '<p style="margin-top:5mm">Effretikon, den ' + escH(d.datumTxt || '') + '</p>'
     + '<div class="sg"><div><div class="r">Der Auftragnehmer</div><div class="ln">' + sig + '</div><div class="nm">Mirco Scaramuzzo<span>Clean Service Scaramuzzo AG</span></div></div>'
-    + '<div><div class="r">Der Auftraggeber</div><div class="ln"></div><div class="nm">' + escH(d.unterzeichner || '') + '<span>' + escH(d.firma) + '</span></div></div></div>'
+    + '<div><div class="r">Der Auftraggeber</div><div class="ln">' + (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.sigK || '') ? '<img src="' + d.sigK + '" alt="" style="max-width:70mm;object-fit:contain">' : '') + '</div><div class="nm">' + escH(d.unterzeichner || '') + '<span>' + escH(d.firma) + '</span>' + (d.signTxt ? '<span>' + escH(d.signTxt) + '</span>' : '') + '</div></div></div>'
     + '</div></div></div>';
   return R.shell('<style>' + CSS + '</style>' + body);
 }

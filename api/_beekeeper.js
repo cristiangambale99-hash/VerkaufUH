@@ -136,6 +136,20 @@ module.exports = async (b, res) => {
       return res.status(200).json({ ok: true });
     }
 
+    /* Anpassungsvertrag: bestehenden Kunden-Gruppenchat suchen (Name) oder prüfen (ID oder Link). Beekeeper kennt je nach Version andere Listen-Adressen, darum mehrere Versuche. */
+    if (act === 'chatFind') {
+      const q = String(b.q || '').trim(); if (q.length < 2) return fail(res, 'Bitte mindestens zwei Buchstaben eingeben');
+      const r = await findChats(q);
+      return res.status(200).json({ ok: true, chats: r.chats.slice(0, 20), via: r.via, tried: r.tried });
+    }
+    if (act === 'chatCheck') {
+      const id = chatIdOf(b.chatId); if (!id) return fail(res, 'Chat-ID oder Link fehlt');
+      const g = await call('GET', '/api/2/chats/groups/' + encodeURIComponent(id));
+      if (!g.ok || !g.json) return fail(res, g.status === 404 ? 'Diesen Chat gibt es nicht, oder das Tool ist dort nicht Mitglied.' : 'Chat nicht lesbar (Status ' + g.status + '): ' + short(g));
+      const j = g.json.chat || g.json.group || g.json;
+      return res.status(200).json({ ok: true, chat: { id, title: j.title || j.name || '' } });
+    }
+
     /* Startgespräch: Beschreibung des Kunden-Gruppenchats setzen (max. 300 Zeichen) */
     if (act === 'desc') {
       const chat = encodeURIComponent(String(b.chatId || '')), d = String(b.description || '').slice(0, 300);
@@ -177,3 +191,42 @@ module.exports = async (b, res) => {
     return fail(res, 'Unbekannte Aktion');
   } catch (e) { return fail(res, 'Fehler: ' + (e && e.message)); }
 };
+
+/* ---------- Anpassungsvertrag: Kundenchat finden und Dokumente hineinsenden ---------- */
+/* Aus einer ID oder einem Beekeeper-Link die Chat-ID lesen (letzter Abschnitt, der wie eine ID aussieht) */
+function chatIdOf(v) {
+  const s = String(v || '').trim(); if (!s) return '';
+  if (/^[\w\-]{6,80}$/.test(s) && !/^https?:/i.test(s)) return s;
+  const parts = s.split(/[/?#&=]+/).filter(Boolean).reverse();
+  return parts.find(p => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p)) || parts.find(p => /^\d{3,}$/.test(p)) || '';
+}
+const listOf = j => Array.isArray(j) ? j : (j && (j.chats || j.groups || j.conversations || j.items || j.results || j.data)) || [];
+async function findChats(q) {
+  const words = norm(q), hit = t => { const n = norm(t).join(' '); return words.every(w => n.includes(w)); };
+  const enc = encodeURIComponent(q), tried = [];
+  const paths = ['/api/2/chats/groups?limit=200&query=' + enc, '/api/2/chats/groups?limit=200&title=' + enc, '/api/2/chats/groups?limit=200', '/api/2/chats?limit=200&query=' + enc, '/api/2/chats?limit=200', '/api/2/conversations?limit=200'];
+  for (const p of paths) {
+    const r = await call('GET', p); tried.push(p.split('?')[0] + ' → ' + r.status);
+    if (r.status === 401 || r.status === 403) break;
+    if (!r.ok || r.json === null) continue;
+    const chats = listOf(r.json).map(c => { const x = c.chat || c.group || c; return { id: x.id || x.chat_id || x.conversation_id || '', title: x.title || x.name || '', n: x.member_count || (Array.isArray(x.members) ? x.members.length : undefined) }; }).filter(c => c.id && c.title && hit(c.title));
+    if (chats.length) return { chats, via: p.split('?')[0], tried };
+  }
+  return { chats: [], via: '', tried };
+}
+/* Text und PDF-Dateien in einen bestehenden Gruppenchat senden. files: [{ name, buf, label }] */
+async function sendToChat(chatId, text, files) {
+  const chat = encodeURIComponent(String(chatId || '')), sent = [], errors = [];
+  if (!TOKEN() || !E.BEEKEEPER_URL) return { sent, errors: ['Beekeeper ist nicht eingerichtet'] };
+  if (!chat) return { sent, errors: ['Kein Kundenchat hinterlegt'] };
+  if (text) { const m = await call('POST', '/api/2/chats/groups/' + chat + '/messages', { json: { body: String(text).slice(0, 4000) } }); if (m.ok) sent.push('text'); else { errors.push('Nachricht: ' + m.status + ' ' + short(m)); if (m.status === 401 || m.status === 403 || m.status === 404) return { sent, errors }; } }
+  for (const f of files || []) {
+    const u = await uploadPdf(f.name, f.buf);
+    if (!u.ok || !u.json) { errors.push(f.label + ': Upload ' + u.status + ' ' + short(u)); continue; }
+    const m = await call('POST', '/api/2/chats/groups/' + chat + '/messages', { json: { body: f.label, attachment: u.json } });
+    if (m.ok) sent.push(f.label); else errors.push(f.label + ': Nachricht ' + m.status + ' ' + short(m));
+  }
+  return { sent, errors };
+}
+module.exports.sendToChat = sendToChat;
+module.exports.chatIdOf = chatIdOf;

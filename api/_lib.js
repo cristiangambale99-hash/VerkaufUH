@@ -84,7 +84,7 @@ async function sendMail({ to, subject, text, attachments, kind, objectId, S, lan
   /* Knopf im Mailtext: Absatz «[[BTN:Beschriftung|https://…|Hinweis]]» wird als grosser Knopf dargestellt */
   const BTN = /^\[\[BTN:([^|\]]+)\|(https?:\/\/[^|\]\s]+)(?:\|([^\]]*))?\]\]$/;
   const para = p => { const b = BTN.exec(p.trim()); if (!b) return `<p style="margin:0 0 14px">${lnk(p)}</p>`;
-    const en = lang === 'en', lab = en ? 'ONLINE ORDER PLACEMENT' : 'ONLINE-AUFTRAGSERTEILUNG', sub = en ? 'Choose the contract start, book the kick-off meeting and sign the order electronically.' : 'Vertragsbeginn festlegen, Startbesprechung terminieren und Auftrag elektronisch unterzeichnen.';
+    const en = lang === 'en', avk = /^av/.test(String(kind || '')), lab = avk ? 'ANPASSUNGSVERTRAG ONLINE UNTERZEICHNEN' : en ? 'ONLINE ORDER PLACEMENT' : 'ONLINE-AUFTRAGSERTEILUNG', sub = avk ? 'Änderungen prüfen und den Anpassungsvertrag elektronisch unterzeichnen.' : en ? 'Choose the contract start, book the kick-off meeting and sign the order electronically.' : 'Vertragsbeginn festlegen, Startbesprechung terminieren und Auftrag elektronisch unterzeichnen.';
     return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:6px 0 20px;max-width:560px;border-collapse:collapse"><tr><td style="border-left:3px solid #1B8384;background:#F4F8F9;padding:18px 22px 20px">`
       + `<div style="font-family:Verdana,Arial,sans-serif;font-size:10px;letter-spacing:2px;color:#1B8384;font-weight:bold;margin:0 0 6px">${lab}</div>`
       + `<div style="font-family:Verdana,Arial,sans-serif;font-size:13px;line-height:1.5;color:#3C3C3B;margin:0 0 14px">${sub}</div>`
