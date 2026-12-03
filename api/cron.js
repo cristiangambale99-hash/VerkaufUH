@@ -16,6 +16,21 @@ function mail(S, o, cu, k, closeDue) {
   const fill = s => s.replace(/\{objekt\}/g, o.name || (en ? 'your property' : 'Ihr Objekt')).replace(/\{frist\}/g, dmy(closeDue));
   return { subject: fill(b), text: fill(t).replace(/^(Sehr geehrte|Dear)[^\n]*/, salutation(cu, en ? 'en' : 'de')) };
 }
+/* ---------- Nachfassung Anpassungsvertrag: zur Unterschrift gesendet, noch nicht unterzeichnet ---------- */
+const AVNF = {
+  avnf1: { b: 'Ihr Anpassungsvertrag {nr}: Unterschrift noch offen', t: "{gruss}\n\nAm {datum} haben wir Ihnen den Anpassungsvertrag {nr} zugestellt{vb}. Damit wir die Anpassung pünktlich umsetzen und unser Team rechtzeitig einplanen können, benötigen wir noch Ihre Unterschrift.\n\nSie unterzeichnen in zwei Minuten online. Vertrag und Leistungsverzeichnis können Sie dort nochmals einsehen.\n\n{btn}\n\nHaben Sie Fragen oder wünschen Sie eine Änderung? Dann melden Sie sich bei uns, wir passen den Vertrag gerne an." },
+  avnf2: { b: 'Erinnerung: Anpassungsvertrag {nr} wartet auf Ihre Unterschrift', t: "{gruss}\n\nUnser Anpassungsvertrag {nr} vom {datum} ist noch nicht unterzeichnet. Ohne Ihre Unterschrift gilt der bisherige Leistungsumfang unverändert weiter und wir können die besprochene Anpassung nicht umsetzen{vb2}.\n\n{btn}\n\nSollte sich an Ihrem Bedarf etwas geändert haben, genügt eine kurze Antwort auf diese E-Mail. Wir melden uns umgehend bei Ihnen." }
+};
+const AVNF_DU = {
+  avnf1: { b: 'Dein Anpassungsvertrag {nr}: Unterschrift noch offen', t: "{gruss}\n\nAm {datum} haben wir Dir den Anpassungsvertrag {nr} zugestellt{vb}. Damit wir die Anpassung pünktlich umsetzen und unser Team rechtzeitig einplanen können, benötigen wir noch Deine Unterschrift.\n\nDu unterzeichnest in zwei Minuten online. Vertrag und Leistungsverzeichnis kannst Du dort nochmals einsehen.\n\n{btn}\n\nHast Du Fragen oder wünschst Du eine Änderung? Dann melde Dich bei uns, wir passen den Vertrag gerne an." },
+  avnf2: { b: 'Erinnerung: Anpassungsvertrag {nr} wartet auf Deine Unterschrift', t: "{gruss}\n\nUnser Anpassungsvertrag {nr} vom {datum} ist noch nicht unterzeichnet. Ohne Deine Unterschrift gilt der bisherige Leistungsumfang unverändert weiter und wir können die besprochene Anpassung nicht umsetzen{vb2}.\n\n{btn}\n\nSollte sich an Deinem Bedarf etwas geändert haben, genügt eine kurze Antwort auf diese E-Mail. Wir melden uns umgehend bei Dir." }
+};
+function avMail(o, cu, k) {
+  const a = o.av, du = !!o.du, m = (du ? AVNF_DU : AVNF)[k], nr = (a.draft && a.draft.ref) || a.ref || o.nr || '', vb = a.draft && /^\d{4}-\d\d-\d\d$/.test(a.draft.vb || '') ? dmy(a.draft.vb) : '';
+  const btn = `[[BTN:Anpassungsvertrag online unterzeichnen|${a.sign.url}|${du ? 'Der Link ist persönlich für Dich.' : 'Der Link ist persönlich für Sie.'}]]`;
+  const f = s => s.replace(/\{nr\}/g, nr).replace(/\{datum\}/g, dmy(a.sent.at)).replace(/\{vb\}/g, vb ? '. Die Anpassung gilt ab ' + vb : '').replace(/\{vb2\}/g, vb ? ', die ab ' + vb + ' vorgesehen ist' : '').replace(/\{gruss\}/g, du ? duSal(cu) : salutation(cu, 'de')).replace(/\{btn\}/g, btn);
+  return { subject: f(m.b), text: f(m.t) };
+}
 /* ---------- Nachfassung Hotelofferten (gleicher Rhythmus wie Unterhaltsreinigung) ---------- */
 const HNF = {
   nf1: { b: 'Ihre Offerte für den Hotelservice: Gerne beantworten wir offene Fragen', t: "{gruss}\n\nVor einer Woche haben wir Ihnen unsere Offerte {nr} für den Hotelservice{objekt} zugestellt. Gerne möchten wir uns erkundigen, ob Sie die Unterlagen in Ruhe prüfen konnten und ob sich daraus Fragen ergeben haben.\n\nMöchten Sie Zimmertypen, Leistungen oder den Umfang des Public Area Cleaning anpassen, überarbeiten wir die Offerte unkompliziert für Sie. Gerne besprechen wir die Details auch in einem kurzen Telefonat oder direkt bei Ihnen vor Ort.\n\n{btn}Wir freuen uns auf Ihre Rückmeldung und darauf, Ihre Gäste gemeinsam mit Ihnen zu begeistern.\n\nFreundliche Grüsse" },
@@ -87,6 +102,16 @@ module.exports = async (req, res) => {
         }
       } else if (o.status === 'verloren' && o.auto && o.verlorenSeit && !o.reMail && addM(o.verlorenSeit, 6) <= T) {
         if (await send('re6', null)) { o.reMail = true; log(`Erneute Anfrage nach 6 Monaten gesendet an ${cu.email}`); }
+      }
+      /* Anpassungsvertrag: zwei Erinnerungen im Nachfass-Rhythmus, bis der Kunde unterschrieben hat */
+      const av = o.av;
+      if (av && av.sent && av.sent.sign && !av.signed && !av.nfOff && av.sign && /^https?:\/\//.test(av.sign.url || '') && /^\d{4}-\d\d-\d\d$/.test(av.sent.at || '')) {
+        const done = Math.min(av.nf || 0, 2), nfd = av.nfDates || [], d1 = nfd[0] || addD(av.sent.at, g[0]), due = done === 0 ? d1 : addD(d1, g[1]), to = av.sent.to || cu.email, k = 'avnf' + (done + 1);
+        if (done < 2 && due <= T) {
+          if (!to) out.push({ nr: o.nr, k, skip: 'keine E-Mail' });
+          else if (dry) out.push({ nr: o.nr, k, dry: true, an: to });
+          else { const m = avMail(o, cu, k); try { await sendMail({ to, subject: m.subject, text: m.text, kind: k, objectId: o.id, S, lang: 'de' }); av.nf = done + 1; av.nfDates = [...nfd, T]; log(`${av.nf}. Nachfassung zum Anpassungsvertrag automatisch gesendet an ${to}`); out.push({ nr: o.nr, k, gesendet: to }); } catch (e) { out.push({ nr: o.nr, k, fehler: e.message }); } }
+        }
       }
       if (changed && !dry) await rpc('api_doc_put', { p_path: 'objects/' + o.id, p_data: o });
     }
