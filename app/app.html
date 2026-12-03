@@ -3671,6 +3671,28 @@ function avChgRows(o, lang = 'de', df) {
   const out = {}; ['add', 'del', 'chg'].forEach(k => { out[k] = [...acc[k].entries()].map(([txt, rooms]) => [rooms.join(', '), txt]); });
   return out;
 }
+/* Änderungsseite im Vertrag: Kennzahlen und Tabelle nach Stockwerk */
+function avSum(o, df) {
+  df = df || avDiff(o); if (!df) return null;
+  const snap = o.av.snap || [], cur = avSnapRooms(o), cm = new Map(cur.map(r => [r.id, r])), sm = new Map(snap.map(r => [r.id, r]));
+  const dl = c => DISPO_BY[c] ? TR.dispo('de', DISPO_BY[c]) : (c || ''), bo = b => b ? TR.boden('de', b) : '–', nm = r => (r.bez || 'Raum') + (r.nr ? ' ' + r.nr : '');
+  const tn = it => it.id && TASKS[it.id] && TASKS[it.id].name === it.name ? TR.task('de', TASKS[it.id]) : it.name, gp = r => r ? ((r.gruppe || '') + ' ' + (r.gn || '')).trim() : '';
+  const by = new Map(), put = (f, row) => { f = f || ''; if (!by.has(f)) by.set(f, []); by.get(f).push(row); };
+  df.add.forEach(r => put(r.floor, { t: 'neu', raum: nm(r), boden: bo(r.boden), dispo: dl(r.dispo), grp: gp(cm.get(r.id)) }));
+  df.chg.forEach(c => c.items.forEach((it, i) => { const raum = i ? '' : nm(c);
+    if (it.k === 'add') put(c.floor, { t: 'neu', raum, txt: 'Zusätzlich: ' + tn(it) + ' (' + dl(it.code) + ')' });
+    else if (it.k === 'del') put(c.floor, { t: 'x', raum, txt: 'Entfällt: ' + tn(it) });
+    else if (it.k === 'code') put(c.floor, { t: 'c', raum, txt: tn(it) + ': ' + dl(it.from) + ' → ' + dl(it.code) });
+    else if (it.k === 'dispo') put(c.floor, { t: 'c', raum, txt: 'Reinigung: ' + dl(it.from) + ' → ' + dl(it.to) });
+    else if (it.k === 'boden') put(c.floor, { t: 'c', raum, txt: 'Bodenbelag: ' + bo(it.from) + ' → ' + bo(it.to) });
+    else if (it.k === 'name') put(c.floor, { t: 'c', raum, txt: 'Bezeichnung bisher: ' + it.from });
+  }));
+  df.del.forEach(r => put(r.floor, { t: 'x', raum: nm(r), boden: bo(r.boden), dispo: dl(r.dispo), grp: gp(sm.get(r.id)) }));
+  const sF = new Set(snap.map(r => r.floor || '')), cF = new Set(cur.map(r => r.floor || ''));
+  const fl = [...by.keys()].sort((a, b) => fRank(b) - fRank(a)).map(f => ({ f: f || 'Ohne Stockwerk', tag: !sF.has(f) ? 'neu' : !cF.has(f) ? 'entfällt' : '', rows: by.get(f) }));
+  const same = [...cF].filter(f => f && !by.has(f)).sort((a, b) => fRank(b) - fRank(a));
+  return { kp: { add: df.add.length, del: df.del.length, chg: df.chg.length, tot: cur.length, was: snap.length }, fl, same };
+}
 const avLines = (o, lang, df) => { const r = avChgRows(o, lang, df), f = x => x[0] + ': ' + x[1]; return { add: r.add.map(f), del: r.del.map(f), chg: r.chg.map(f) }; };
 const avSumTxt = df => { if (!df) return 'kein Vergleich möglich'; if (!df.n) return 'keine Änderung'; const p = (n, a, b) => n ? `${n} ${n === 1 ? a : b}` : ''; return [p(df.add.length, 'Raum neu', 'Räume neu'), p(df.del.length, 'Raum entfällt', 'Räume entfallen'), p(df.chg.length, 'Raum geändert', 'Räume geändert')].filter(Boolean).join(' · '); };
 /* Nachricht für den Kundenchat: Deutsch, Spanisch, Portugiesisch, je höchstens 10 Zeilen */
@@ -4961,7 +4983,7 @@ function uhDocData(o, url) {
   const mail = (String(seller.kontakt || '').match(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i) || [])[0] || 'unterhalt@clean-service.ch';
   const nr = o.nr || o.objNr || 'Entwurf';
   const pg = gebPrices(o, c);
-  return { avd: avd && avd.n ? avChgRows(o, 'de', avd) : null, pg, mx: c.mx || [], mode: 'offer', nrTxt: nr + (o.rev ? ' Rev. ' + o.rev : ''), datum: dt, gueltig: g6, firma: cu.firma || '', kontakt: cu.kontakt || '', anrede: cu.anrede || '', cuStrasse: (cuS || '').trim(), cuOrt: cuR.join(',').trim(), email: cu.email || '', gruss: sn.gruss,
+  return { avd: avd && avd.n ? Object.assign(avChgRows(o, 'de', avd), { sum: avSum(o, avd) }) : null, pg, mx: c.mx || [], mode: 'offer', nrTxt: nr + (o.rev ? ' Rev. ' + o.rev : ''), datum: dt, gueltig: g6, firma: cu.firma || '', kontakt: cu.kontakt || '', anrede: cu.anrede || '', cuStrasse: (cuS || '').trim(), cuOrt: cuR.join(',').trim(), email: cu.email || '', gruss: sn.gruss,
     pby: +o.preisbindung === 2 ? 2 : 1, vertrag: o.vertrag === 'befristet' ? 'befristet' : '', von: o.vonDatum || '', bis: o.bisDatum || '', spez: o.spezielles || '', radr: o.radr || '', pers: o.personal || '', objekt: o.name || '', adresse: o.adresse || '', art: o.art || '', artBild: o.artBild || '', days, daysTxt: seq ? days[0] + '–' + days[days.length - 1] : days.join(', '), zeitTxt, zgrp: !!(zg && zg.length), zl: zg ? zg.map(x => x.d + ': ' + x.t) : [], start: sn.start || '',
     c: { annual: c.annual, monthly: c.monthly, base: c.base, hours: c.hours, area: c.area }, vars: sn.vars || [], rb, lv, used, dispo, bod,
     sonder: [...SLX.map(x => { const m = c.slm[x[0]]; return m && m.mode !== 'nein' && !(m.mode === 'pauschal' && m.unit.u === 'mon' && c[x[0]] > 0) ? { n: m.name || x[1], mode: m.mode, m2: m.m2, ep: m.ep, stk: m.stk, sep: m.sep, tot: c[x[0]] || 0, ul: m.unit.u === 'mon' ? 'pro Monat' : m.unit.u === 'and' && m.unit.t ? m.unit.t : 'pro Ausführung' } : null; }).filter(Boolean), ...c.sx.filter(x => !(x.mode === 'pauschal' && x.unit.u === 'mon')).map(x => ({ n: x.n, mode: x.mode, m2: x.m2, ep: x.ep, stk: x.stk, sep: x.sep, tot: x.p, ul: x.unit.u === 'mon' ? 'pro Monat' : x.unit.u === 'and' && x.unit.t ? x.unit.t : 'pro Ausführung' }))],
