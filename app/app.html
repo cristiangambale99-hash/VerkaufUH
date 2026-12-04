@@ -417,6 +417,16 @@ body{-webkit-tap-highlight-color:transparent}
 
 .gebbox{border:1.5px solid var(--cs-teal,#1b8285);border-radius:12px;padding:12px;margin:2px 0 12px;background:var(--cs-ice,#eaf5f6)}
 .gebbox .gchip b{margin-right:4px}.gebbox .gebsum{margin:2px 0}
+/* Raum lange drücken und ziehen */
+.rrow{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+body.rdrag{-webkit-user-select:none;user-select:none;cursor:grabbing}body.rdrag .rrow{cursor:grabbing}
+.rrow.rlift{outline:2px solid var(--cs-primary,#2BB6B7);outline-offset:-2px;opacity:.55}
+.rghost{position:fixed;z-index:2600;pointer-events:none;transform:translate(-50%,-130%);background:#1B8384;color:#fff;font-weight:600;font-size:14px;padding:9px 14px;border-radius:10px;box-shadow:0 8px 24px rgba(14,40,46,.28);max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rdbar{position:fixed;left:0;right:0;bottom:0;z-index:2500;background:#fff;border-top:1px solid var(--cs-line-strong,#c9d6d8);box-shadow:0 -10px 30px rgba(14,40,46,.18);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));animation:rdin .16s ease-out}
+@keyframes rdin{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+.rdbar .rdin{max-width:880px;margin:0 auto}.rdbar h3{margin:0 0 8px;font-size:14px;font-weight:600}.rdbar .rdg{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.rdbar .rdl{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#1B8384;font-weight:700;min-width:84px}
+.rdt{border:1.5px dashed #9AD3D3;background:#F3FAFB;border-radius:12px;padding:10px 16px;min-height:48px;display:inline-flex;align-items:center;font-size:14.5px;font-weight:600;color:#1B6F70}
+.rdt.hov{background:#1B8384;border-color:#1B8384;border-style:solid;color:#fff}.rdt.cur{border-style:solid;border-color:#d5dde0;background:#f4f6f6;color:#8a979b;font-weight:500}
 
 .fnew{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.fnew input{width:12.5em;padding:7px 10px;border:1px solid var(--cs-line,#bcd3d7);border-radius:999px;font:inherit}
 #rFloorNew{margin-top:6px}
@@ -2511,6 +2521,7 @@ function raumInnerHtml(o, locked, inG, grouped) {
         <div class="field" style="margin-bottom:4px"><label>Raum hinzufügen${UI.floor === 'Alle' ? ' (Stockwerk zuerst wählen, sonst EG)' : ' im ' + UI.floor}</label></div>
         <div class="quick">${(UI.moreTypes ? RAUMTYPEN : RAUMTYPEN.slice(0, 9)).map(([n, g]) => `<button type="button" class="qbtn" data-act="addRoom" data-n="${esc(n)}" data-g="${g}">+ ${esc(n)}${(() => { const k = o.rooms.filter(r => inG(r) && r.bez === n && (UI.floor === 'Alle' || r.floor === UI.floor)).length; return k ? ` <span class="cnt">${k}</span>` : ''; })()}</button>`).join('')}${UI.moreTypes ? `<button type="button" class="qbtn" data-act="addRoom" data-n="" data-g="">+ Andere</button><button type="button" class="qbtn" data-act="moreTypes" style="color:var(--cs-fg-2)">weniger</button>` : `<button type="button" class="qbtn" data-act="moreTypes" style="color:var(--cs-fg-2)">mehr …</button>`}</div>`}
         ${o.rooms.some(r => r.gruppe) ? `<div class="ogbar"><div><b>Reinigungsgruppen dieser Offerte</b><span class="small muted">${new Set(o.rooms.filter(r => r.gruppe && r.dispo !== 'E').map(r => r.gruppe)).size} Gruppen. Öffnen und Leistungen abwählen, die nicht enthalten sind.</span></div><button type="button" class="btn btn-s btn-sm" data-act="ogOpen">Gruppen ansehen</button></div>` : ''}
+        ${!locked && o.rooms.length > 1 && ((o.multi && o.geb && o.geb.length > 1) || new Set(o.rooms.map(r => r.floor)).size > 1) ? `<p class="small muted" style="margin:8px 0 6px">Tipp: Raum lange gedrückt halten und ziehen, um ihn in ein anderes ${o.multi && o.geb && o.geb.length > 1 ? 'Gebäude oder ' : ''}Stockwerk zu verschieben.</p>` : ''}
         <div id="roomList">${roomListHtml(o, grouped)}</div>`;
 }
 /* Mehrere Gebäude: o.multi, o.geb = [{id, n, a}], Raum r.geb = Gebäude-ID */
@@ -2554,6 +2565,42 @@ function roomListHtml(o, grouped) {
       return `<div class="rwrap"><button type="button" class="rrow ${UI.flashRoom === r.id ? 'flash' : ''}" data-act="openRoom" data-id="${r.id}"><div class="tx"><b>${esc(r.bez || 'Ohne Bezeichnung')}${r.nr ? ' ' + esc(r.nr) : ''}${avB(r)}</b><small>${r.dispo === 'E' ? 'Eigenreinigung durch Kunde' : g ? g.code + ' ' + esc(rGName(r)) : 'Keine Reinigungsgruppe'} · ${esc(r.boden || '–')} ${r.dispo === 'E' ? '' : ' · ' + esc(DISPO_BY[r.dispo]?.label || r.dispo)}${r.custom ? ' · angepasst' : ''}</small></div>
       ${iss.length ? `<span class="badge b-warn">${esc(iss[0])}</span>` : (r.flaeche > 0 ? `<span class="h">${fmtN(rc.hours, 1)} h/J</span><span class="m2">${fmtN(r.flaeche, 1)} m²</span>` : `<span class="m2 muted">ohne Fläche</span>`)}<svg style="width:18px;height:18px;color:var(--cs-fg-2);flex:0 0 auto"><use href="#i-chev"/></svg></button>${mv}</div>`; }).join('')).join('')}</div>`;
 }
+/* Raum lange drücken und ziehen: in ein anderes Gebäude oder Stockwerk verschieben. Ziele erscheinen als Leiste unten, damit man nicht scrollen muss */
+(() => {
+  let pend = null, drag = null, bar = null, ghost = null, kill = 0;
+  const stop = () => { if (pend) { clearTimeout(pend.t); pend = null; } if (drag) { drag = null; bar && bar.remove(); ghost && ghost.remove(); bar = ghost = null; document.body.classList.remove('rdrag'); document.querySelectorAll('.rrow.rlift').forEach(x => x.classList.remove('rlift')); } };
+  const tgtAt = (x, y) => { const el = document.elementFromPoint(x, y), t = el && el.closest ? el.closest('.rdt') : null; return t && !t.classList.contains('cur') ? t : null; };
+  const begin = p => { pend = null; const o = curObj(), r = o && o.rooms.find(x => x.id === p.id); if (!r) return;
+    drag = { id: p.id }; try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+    document.body.classList.add('rdrag'); p.row.classList.add('rlift');
+    const nm = (r.bez || 'Raum') + (r.nr ? ' ' + r.nr : ''), mg = o.multi && o.geb && o.geb.length > 1;
+    ghost = document.createElement('div'); ghost.className = 'rghost'; ghost.textContent = nm; ghost.style.left = p.x + 'px'; ghost.style.top = p.y + 'px'; document.body.appendChild(ghost);
+    bar = document.createElement('div'); bar.className = 'rdbar'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Raum verschieben');
+    bar.innerHTML = `<div class="rdin"><h3>«${esc(nm)}» verschieben nach</h3>${mg ? `<div class="rdg"><span class="rdl">Gebäude</span>${o.geb.map((g, i) => `<span class="rdt ${g.id === r.geb ? 'cur' : ''}" data-geb="${g.id}">${gebLet(i)} ${esc(gebName(o, g, i))}</span>`).join('')}</div>` : ''}<div class="rdg"><span class="rdl">Stockwerk</span>${floorsOf(o).slice().reverse().map(f => `<span class="rdt ${f === r.floor ? 'cur' : ''}" data-floor="${esc(f)}">${esc(f)}</span>`).join('')}</div></div>`;
+    document.body.appendChild(bar);
+  };
+  document.addEventListener('pointerdown', e => { if (e.button) return; const row = e.target.closest && e.target.closest('.rrow[data-act="openRoom"]'); if (!row || !row.parentNode.querySelector('.mv')) return; stop();
+    const p = { id: row.dataset.id, row, x: e.clientX, y: e.clientY }; p.t = setTimeout(() => begin(p), 420); pend = p; });
+  document.addEventListener('pointermove', e => {
+    if (pend && Math.hypot(e.clientX - pend.x, e.clientY - pend.y) > 9) { clearTimeout(pend.t); pend = null; }
+    if (!drag) return; ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
+    const t = tgtAt(e.clientX, e.clientY); bar.querySelectorAll('.rdt.hov').forEach(x => x !== t && x.classList.remove('hov')); t && t.classList.add('hov');
+  });
+  document.addEventListener('pointerup', e => {
+    if (!drag) { if (pend) { clearTimeout(pend.t); pend = null; } return; }
+    const t = tgtAt(e.clientX, e.clientY), o = curObj(), r = o && o.rooms.find(x => x.id === drag.id); kill = Date.now(); stop();
+    if (!t || !r) return;
+    const nm = (r.bez || 'Raum') + (r.nr ? ' ' + r.nr : '');
+    if (t.dataset.geb) { const i = o.geb.findIndex(g => g.id === t.dataset.geb); if (i < 0) return; r.geb = o.geb[i].id; o.rooms.splice(o.rooms.indexOf(r), 1); o.rooms.push(r); logO(o, `Raum «${nm}» in ${gebName(o, o.geb[i], i)} verschoben`); toast(`«${nm}» ist jetzt in ${gebName(o, o.geb[i], i)}`, 'check'); }
+    else if (t.dataset.floor) { r.floor = t.dataset.floor; o.rooms.splice(o.rooms.indexOf(r), 1); o.rooms.push(r); toast(`«${nm}» ist jetzt im ${r.floor}`, 'check'); }
+    UI.flashRoom = r.id; save(); renderBes();
+  });
+  document.addEventListener('pointercancel', stop);
+  document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
+  document.addEventListener('contextmenu', e => { if (pend || drag) e.preventDefault(); });
+  document.addEventListener('click', e => { if (Date.now() - kill < 350) { e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && drag) { kill = Date.now(); stop(); } });
+})();
 function moveRoom(id, d) {
   const o = curObj(); if (!o) return; const r = o.rooms.find(x => x.id === id); if (!r) return;
   const same = o.rooms.filter(x => x.floor === r.floor && (x.geb || '') === (r.geb || '')), i = same.indexOf(r), t = same[i + d]; if (!t) return;
@@ -3690,22 +3737,26 @@ function avSum(o, df, lang = 'de') {
   const T = AV_SX[lang] || AV_SX.de, snap = o.av.snap || [], cur = avSnapRooms(o), cm = new Map(cur.map(r => [r.id, r])), sm = new Map(snap.map(r => [r.id, r]));
   const dl = c => DISPO_BY[c] ? TR.dispo(lang, DISPO_BY[c]) : (c || ''), bo = b => b ? TR.boden(lang, b) : '–', nm = r => (r.bez || T.room) + (r.nr ? ' ' + r.nr : '');
   const tn = it => it.id && TASKS[it.id] && TASKS[it.id].name === it.name ? TR.task(lang, TASKS[it.id]) : it.name, gp = r => r ? ((r.gruppe || '') + ' ' + (lang !== 'de' && GROUP[r.gruppe] && !CGX[r.gruppe] && (i18nOf(lang).groups || {})[r.gruppe] ? TR.group(lang, r.gruppe) : (r.gn || ''))).trim() : '';
-  const by = new Map(), put = (f, row) => { f = f || ''; if (!by.has(f)) by.set(f, []); by.get(f).push(row); }, ls = { add: 0, del: 0, chg: 0 };
-  df.add.forEach(r => put(r.floor, { t: 'neu', raum: nm(r), boden: bo(r.boden), dispo: dl(r.dispo), grp: gp(cm.get(r.id)) }));
-  df.chg.forEach(c => c.items.forEach((it, i) => { const raum = i ? '' : nm(c);
-    if (it.k === 'add') { ls.add++; put(c.floor, { t: 'neu', raum, txt: T.add + ': ' + tn(it) + ' (' + dl(it.code) + ')' }); }
-    else if (it.k === 'del') { ls.del++; put(c.floor, { t: 'x', raum, txt: T.del + ': ' + tn(it) }); }
-    else if (it.k === 'code') { ls.chg++; put(c.floor, { t: 'c', raum, txt: tn(it) + ': ' + dl(it.from) + ' → ' + dl(it.code) }); }
-    else if (it.k === 'dispo') { ls.chg++; put(c.floor, { t: 'c', raum, txt: T.clean + ': ' + dl(it.from) + ' → ' + dl(it.to) }); }
-    else if (it.k === 'boden') put(c.floor, { t: 'c', raum, txt: T.boden + ': ' + bo(it.from) + ' → ' + bo(it.to) });
-    else if (it.k === 'name') put(c.floor, { t: 'c', raum, txt: T.name + ': ' + it.from });
-  }));
-  df.del.forEach(r => put(r.floor, { t: 'x', raum: nm(r), boden: bo(r.boden), dispo: dl(r.dispo), grp: gp(sm.get(r.id)) }));
+  /* Mehrere Gebäude: gleiche Stockwerke je Gebäude getrennt aufführen */
+  const mg = o.multi && o.geb && o.geb.length > 1, gi = id => { const r = cm.get(id) || sm.get(id), i = mg && r ? o.geb.findIndex(g => g.id === r.geb) : -1; return i < 0 ? 0 : i; }, KS = '\u0001';
+  const fkey = (id, f) => (mg ? gi(id) : 0) + KS + (f || ''), fname = k => { const [i, f] = k.split(KS); return (mg ? gebName(o, o.geb[+i], +i) + ' · ' : '') + (f ? TR.floor(lang, f) : T.nofl); };
+  const by = new Map(), put = (f, row) => { if (!by.has(f)) by.set(f, []); by.get(f).push(row); }, ls = { add: 0, del: 0, chg: 0 };
+  df.add.forEach(r => put(fkey(r.id, r.floor), { t: 'neu', raum: nm(r), boden: bo(r.boden), dispo: dl(r.dispo), grp: gp(cm.get(r.id)) }));
+  df.chg.forEach(c => { const cf = fkey(c.id, c.floor); c.items.forEach((it, i) => { const raum = i ? '' : nm(c);
+    if (it.k === 'add') { ls.add++; put(cf, { t: 'neu', raum, txt: T.add + ': ' + tn(it) + ' (' + dl(it.code) + ')' }); }
+    else if (it.k === 'del') { ls.del++; put(cf, { t: 'x', raum, txt: T.del + ': ' + tn(it) }); }
+    else if (it.k === 'code') { ls.chg++; put(cf, { t: 'c', raum, txt: tn(it) + ': ' + dl(it.from) + ' → ' + dl(it.code) }); }
+    else if (it.k === 'dispo') { ls.chg++; put(cf, { t: 'c', raum, txt: T.clean + ': ' + dl(it.from) + ' → ' + dl(it.to) }); }
+    else if (it.k === 'boden') put(cf, { t: 'c', raum, txt: T.boden + ': ' + bo(it.from) + ' → ' + bo(it.to) });
+    else if (it.k === 'name') put(cf, { t: 'c', raum, txt: T.name + ': ' + it.from });
+  }); });
+  df.del.forEach(r => put(fkey(r.id, r.floor), { t: 'x', raum: nm(r), boden: bo(r.boden), dispo: dl(r.dispo), grp: gp(sm.get(r.id)) }));
   /* Leistungen in neuen und entfallenen Räumen zählen mit */
   df.add.forEach(r => { ls.add += ((cm.get(r.id) || {}).ts || []).length; }); df.del.forEach(r => { ls.del += ((sm.get(r.id) || {}).ts || []).length; });
-  const sF = new Set(snap.map(r => r.floor || '')), cF = new Set(cur.map(r => r.floor || ''));
-  const fl = [...by.keys()].sort((a, b) => fRank(b) - fRank(a)).map(f => ({ f: f ? TR.floor(lang, f) : T.nofl, tag: !sF.has(f) ? 'neu' : !cF.has(f) ? 'x' : '', rows: by.get(f) }));
-  const same = [...cF].filter(f => f && !by.has(f)).sort((a, b) => fRank(b) - fRank(a)).map(f => TR.floor(lang, f));
+  const sF = new Set(snap.map(r => fkey(r.id, r.floor))), cF = new Set(cur.map(r => fkey(r.id, r.floor)));
+  const ord = (a, b) => { const [ia, fa] = a.split(KS), [ib, fb] = b.split(KS); return (+ia - +ib) || (fRank(fb) - fRank(fa)); };
+  const fl = [...by.keys()].sort(ord).map(f => ({ f: fname(f), tag: !sF.has(f) ? 'neu' : !cF.has(f) ? 'x' : '', rows: by.get(f) }));
+  const same = [...cF].filter(f => f.split(KS)[1] && !by.has(f)).sort(ord).map(fname);
   return { kp: { add: df.add.length, del: df.del.length, chg: df.chg.length, tot: cur.length, was: snap.length }, ls, fl, same };
 }
 const avLines = (o, lang, df) => { const r = avChgRows(o, lang, df), f = x => x[0] + ': ' + x[1]; return { add: r.add.map(f), del: r.del.map(f), chg: r.chg.map(f) }; };
@@ -3732,6 +3783,14 @@ function renderAvv() {
   hydrateIcons(el);
 }
 function avListHtml(t, arr, cls = '') { return arr.length ? `<div class="avch ${cls}"><b>${t}</b><ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; }
+/* Gebäude oder Bereiche im Anpassungsvertrag (schlanke Fassung der Gebäudewahl aus der Offerte) */
+function avGebHtml(o) {
+  if (!o.multi) return `<div style="margin:0 0 10px"><button type="button" class="chip" data-act="avGebOn" style="border-style:dashed">+ In Gebäude oder Bereiche aufteilen</button></div>`;
+  const cur = Math.max(0, o.geb.findIndex(g => g.id === UI.geb)), g = o.geb[cur];
+  return `<div class="gebbox" style="margin-bottom:12px"><div class="field" style="margin-bottom:6px"><label>Gebäude / Bereich</label><div class="chips">${o.geb.map((x, i) => `<button type="button" class="chip gchip" data-act="gebSel" data-id="${x.id}" aria-pressed="${i === cur}"><b>${gebLet(i)}</b> ${esc(gebName(o, x, i))}<span class="cnt">${o.rooms.filter(r => r.geb === x.id).length}</span></button>`).join('')}<button type="button" class="chip" data-act="gebAdd" style="border-style:dashed">+ Gebäude</button></div></div>
+    <div class="field" style="margin-bottom:6px"><label for="gbN">Bezeichnung ${gebLet(cur)}</label><input id="gbN" data-gn="1" value="${esc(g.n)}" placeholder="z. B. Mieter, Haus 3, Produktion" maxlength="60"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-sm" data-act="gebDel" style="color:var(--cs-fg-2)">Dieses Gebäude löschen</button><button type="button" class="btn btn-sm" data-act="avGebOff" style="color:var(--cs-fg-2)">Aufteilung aufheben</button></div></div>`;
+}
 function renderAvMask(el, o) {
   /* Früher eingelesene Verträge ohne Vergleichsstand: die damals eingelesenen Räume (o.av.baseIds) gelten als Ausgangslage */
   if (!o.av.snap && Array.isArray(o.av.baseIds)) { const ids = new Set(o.av.baseIds); o.av.snap = avSnapRooms(o).filter(r => ids.has(r.id)); delete o.av.baseIds; save(); }
@@ -3740,7 +3799,8 @@ function renderAvMask(el, o) {
   if (UI.secFor !== o.id) { UI.sec = {}; UI.secFor = o.id; UI.avChat = null; }
   const floors = [...new Set(o.rooms.map(r => r.floor))];
   if (UI.floor !== 'Alle' && !floors.includes(UI.floor) && !floorsOf(o).includes(UI.floor)) UI.floor = 'Alle';
-  const inG = () => true, shown = o.rooms.filter(r => UI.floor === 'Alle' || r.floor === UI.floor), grouped = {}; shown.forEach(r => (grouped[r.floor] = grouped[r.floor] || []).push(r));
+  if (o.multi) gebFix(o);
+  const inG = r => !o.multi || r.geb === UI.geb, shown = o.rooms.filter(r => inG(r) && (UI.floor === 'Alle' || r.floor === UI.floor)), grouped = {}; shown.forEach(r => (grouped[r.floor] = grouped[r.floor] || []).push(r));
   const steps = `<div class="avsteps"><div class="ok"><b>1 Einlesen</b><span>Altes Leistungsverzeichnis</span></div><button type="button" class="${step === 2 ? 'on' : 'ok'}" data-act="avBack" ${step === 2 ? 'aria-current="step"' : ''}><b>2 Anpassen</b><span>Räume und Leistungen</span></button><button type="button" class="${step === 3 ? 'on' : ''}" data-act="avNext" ${step === 3 ? 'aria-current="step"' : ''}><b>3 Vertrag und Versand</b><span>Preis, Beginn, Unterschrift</span></button></div>${avMiss.length ? `<div class="vnote" role="alert" style="margin:0 0 14px"><span><b>Reinigungsgruppen fehlen.</b> Die Gruppen ${esc(avMiss.join(', '))} sind in den Einstellungen nicht mehr vorhanden. Im Vertrag fehlen deshalb ihre Namen und Leistungen. Bitte das alte Leistungsverzeichnis neu einlesen.</span></div>` : ''}`;
   const head = phead(`Anpassungsvertrag · ${esc(o.nr || 'ohne Nummer')}`, esc(cu.firma || 'Anpassungsvertrag'), esc(o.adresse || ''), `<span class="badge ${st[1]}" style="align-self:center">${esc(st[0])}</span>`);
   const back = `<button class="btn btn-g btn-sm" data-act="go" data-v="avv" style="margin:-6px 0 10px -10px">${ico('i-back')}Alle Anpassungsverträge</button>`;
@@ -3755,6 +3815,7 @@ function renderAvMask(el, o) {
       </div>
       <div class="card fsec"><h2>Räume und Leistungen</h2><p class="hint">Raum antippen, um Leistungen, Häufigkeit oder Boden zu ändern. Neue Räume unten hinzufügen. Das Tool vergleicht alles mit dem eingelesenen Stand.</p>
         <div class="infobox" style="margin-bottom:12px" id="avSum">${ico('i-info')}<div><b>Änderungen bisher:</b> ${esc(avSumTxt(df))}</div></div>
+        ${avGebHtml(o)}
         ${raumInnerHtml(o, false, inG, grouped)}
         ${gone.length ? `<div class="sec-t" style="margin-top:14px">Entfällt (${gone.length})</div>${gone.map(r => `<div class="rwrap avgone"><div class="rrow" style="cursor:default"><div class="tx"><b><s>${esc(r.bez || 'Raum')}${r.nr ? ' ' + esc(r.nr) : ''}</s> <span class="badge b-err">Entfällt</span></b><small>${esc(r.floor || '')} · ${esc(r.boden || '–')} · ${esc(DISPO_BY[r.dispo]?.label || r.dispo)}</small></div><button type="button" class="btn btn-s btn-sm" data-act="avRestore" data-id="${r.id}">Zurückholen</button></div></div>`).join('')}` : ''}
       </div>
@@ -4064,7 +4125,7 @@ function avFromOcr(pages) {
       if (xB == null || xG == null) return;
       const x0 = hrow.x0, rows = avRows(body.filter(w => w.y0 > hrow.cy + 12), 12);
       const med = rows.map(r => r.h).sort((a, b) => a - b)[rows.length >> 1] || 20;
-      let floor = '', prev = null;
+      let floor = '', big = '', prev = null;
       const cols = [xN, xB, xD, xF, xG].filter(v => v != null).sort((a, b) => a - b), nxt = x => cols.find(v => v > x + 8) || 99999;
       const cell = (r, a, b) => r.ws.filter(w => w.x0 >= a - 12 && w.x0 < b - 12).map(w => w.t).join(' ');
       rows.forEach(r => {
@@ -4073,12 +4134,12 @@ function avFromOcr(pages) {
           const txt = r.ws.filter(w => !(xS != null && w.x0 >= xS - 30 && /^[\d'’.,]+$/.test(w.t))).map(w => w.t).join(' ').trim();
           const hasSum = r.ws.some(w => xS != null && w.x0 >= xS - 30 && /^[\d'’.,]+$/.test(w.t));
           if (!txt) return;
-          if (hasSum || r.h > med * 1.15) { const ft = txt.replace(/^(\d)\.\s?0[6G]$/, '$1. OG'); if (/^(DG|UG|EG|\d\.? ?OG|Dach|Unter|Erd|Keller|Treppen|Attika)/i.test(ft)) { floor = ft; prev = null; } return; }
+          if (hasSum || r.h > med * 1.15) { const ft = txt.replace(/^(\d)\.\s?0[6G]$/, '$1. OG'); if (/^(DG|UG|EG|\d\.? ?OG|Dach|Unter|Erd|Keller|Treppen|Attika)/i.test(ft)) { floor = ft; prev = null; } else if (hasSum && r.h > med * 1.3 && !/^Raumbuch$/i.test(ft)) { big = ft; floor = ''; prev = null; } return; }
           if (prev && r.x0 < (x0 + 30)) prev.bez = (prev.bez + ' ' + txt).replace(/\s+/g, ' ').trim();
           return;
         }
         const bez = cell(r, 0, xN != null ? xN : xB), g = gw.t;
-        const room = { floor, bez, nr: xN != null ? cell(r, xN, nxt(xN)) : '', boden: cell(r, xB, nxt(xB)), dispo: xD != null ? cell(r, xD, nxt(xD)) : '', flaeche: xF != null ? cell(r, xF, nxt(xF)) : '', gcode: g };
+        const room = { floor, big, bez, nr: xN != null ? cell(r, xN, nxt(xN)) : '', boden: cell(r, xB, nxt(xB)), dispo: xD != null ? cell(r, xD, nxt(xD)) : '', flaeche: xF != null ? cell(r, xF, nxt(xF)) : '', gcode: g };
         if (!room.bez) return; out.rooms.push(room); prev = room;
       });
     } else {
@@ -4192,17 +4253,17 @@ async function avParsePdf(pdfjs, bytes, prog) {
       const hx = {}; A.filter(p => p.y > 610 && p.y < 625 && p.h === 8).forEach(p => { hx[p.s] = p.x; });
       const xN = hx['Nr'], xB = hx['Bodenbelag'], xD = hx['Dispo'], xF = hx['Fläche'], xG = hx['Reinigungsgruppe'];
       if (xB == null || xG == null) continue;
-      let floor = '';
+      let floor = '', big = '';
       const rows = {}; A.filter(p => p.y < 605).forEach(p => { const k = Math.round(p.y / 2); (rows[k] = rows[k] || []).push(p); });
       Object.keys(rows).map(Number).sort((a, b) => b - a).forEach(k => {
         const r = rows[k].sort((a, b) => a.x - b.x), first = r[0];
-        if (first.bold && first.x < 40) { if (first.h === 10) floor = first.s; return; }
+        if (first.bold && first.x < 40) { if (first.h === 10) floor = first.s; else if (first.h > 10 && !/^Raumbuch$/i.test(first.s)) { big = first.s; floor = ''; } return; }   /* grosse Überschrift = Gebäude, kleine = Stockwerk (evtl. mit Bereich, z. B. «EG - Mieter AG») */
         if (first.x > 40 || first.h !== 8) return;
         const cell = (x0, x1) => r.filter(p => p.x >= x0 - 3 && p.x < x1 - 3).map(p => p.s).join(' ');
         const cols = [xN, xB, xD, xF, xG].filter(v => v != null).sort((a, b) => a - b);
         const nxt = x => cols.find(v => v > x + 1) || 9999;
         const bez = cell(0, xN != null ? xN : xB), g = /^(\d+\.\d+)\s+(.*)$/.exec(cell(xG, 9999)); if (!bez || !g) return;
-        out.rooms.push({ floor, bez, nr: xN != null ? cell(xN, nxt(xN)) : '', boden: cell(xB, nxt(xB)), dispo: cell(xD, nxt(xD)), flaeche: xF != null ? cell(xF, nxt(xF)) : '', gcode: g[1] });
+        out.rooms.push({ floor, big, bez, nr: xN != null ? cell(xN, nxt(xN)) : '', boden: cell(xB, nxt(xB)), dispo: cell(xD, nxt(xD)), flaeche: xF != null ? cell(xF, nxt(xF)) : '', gcode: g[1] });
       });
     } else if (/Leistungsverzeichnis/.test(title)) {
       for (const col of [0, 1]) {
@@ -4291,6 +4352,17 @@ function avHeal(o) {
   return n > 0;
 }
 const avMissing = o => [...new Set((o.rooms || []).filter(r => r.gruppe && !GROUP[r.gruppe]).map(r => r.gruppe))];
+/* Gebäudeaufteilung aus dem alten Raumbuch: mehrere grosse Überschriften (Gebäude) oder dasselbe Stockwerk mehrfach mit Zusatz («EG - Mieter A», «EG - Mieter B») */
+const AV_FLSEC = /^(EG|UG|DG|\d\.? ?OG|\d\.? ?UG|Erdgeschoss|Untergeschoss|Dachgeschoss|Keller|Attika)\s*[-–—:,]\s*(\S.*)$/i;
+function avGebPlan(rooms) {
+  const sec = r => { const m = AV_FLSEC.exec(String(r.floor || '').trim()); return m ? m[2].trim() : ''; };
+  const useBig = new Set(rooms.map(r => r.big || '').filter(Boolean)).size > 1, per = {};
+  rooms.forEach(r => { const k = (useBig ? r.big || '' : '') + '|' + avFloor(r.floor); (per[k] = per[k] || new Set()).add(sec(r)); });
+  const useSec = Object.values(per).some(x => x.size > 1);
+  const nm = r => [useBig ? r.big || '' : '', useSec ? sec(r) : ''].filter(Boolean).join(' · '), names = [];
+  const idx = rooms.map(r => { const n = nm(r); let i = names.indexOf(n); if (i < 0) { names.push(n); i = names.length - 1; } return i; });
+  return { names, idx };
+}
 function avImport() {
   const d = UI.av, P = d.parsed; if (!P) return;
   const firma = (d.firma || '').trim(), nr = (d.objNr || '').trim();
@@ -4300,14 +4372,15 @@ function avImport() {
   let cu = S.customers.find(c => (c.firma || '').trim().toLowerCase() === firma.toLowerCase());
   if (!cu) { cu = { id: 'c' + uid(), firma, kontakt: (d.kontakt || '').trim(), adresse: d.adresse.trim(), email: (d.email || '').trim(), tel: '', card: null }; S.customers.push(cu); }
   else { if (d.kontakt && !cu.kontakt) cu.kontakt = d.kontakt.trim(); if (d.email && !cu.email) cu.email = d.email.trim(); }
-  const rooms = P.rooms.map(r => { const g = map[r.gcode] || r.gcode, bo = avBoden(r.boden), dp = /^(\d+x|E|B|M|Q|H|J|14T)$/.test(r.dispo) && DISPO_BY[r.dispo] ? r.dispo : '1x', fl = parseFloat(String(r.flaeche).replace(/[’'\s]/g, '').replace(',', '.'));
-    return { id: uid(), floor: avFloor(r.floor), bez: r.bez, nr: r.nr || '', gruppe: g, flaeche: fl > 0 ? fl : null, boden: bo, bodenT: bodenCustom(bo) ? (/textil|teppich/i.test(r.boden) ? 'textil' : 'hart') : null, dispo: dp, custom: null, notiz: '', photos: [] }; });
-  const o = { id: 'o' + uid(), customerId: cu.id, name: '', objNr: nr, nr, adresse: d.adresse.trim(), besDatum: isoDay(TODAY), besZeit: '', verkaeufer: (teamList()[0] || {}).name || '', vEmail: '', hinweis: '', calOff: true, calOffLogged: true, art: '',
+  const gebOf = avGebPlan(P.rooms), geb = gebOf.names.length > 1 ? gebOf.names.map(n => ({ id: uid(), n, a: '' })) : null;
+  const rooms = P.rooms.map((r, ri) => { const g = map[r.gcode] || r.gcode, bo = avBoden(r.boden), dp = /^(\d+x|E|B|M|Q|H|J|14T)$/.test(r.dispo) && DISPO_BY[r.dispo] ? r.dispo : '1x', fl = parseFloat(String(r.flaeche).replace(/[’'\s]/g, '').replace(',', '.'));
+    return { id: uid(), floor: avFloor(r.floor), bez: r.bez, nr: r.nr || '', gruppe: g, flaeche: fl > 0 ? fl : null, boden: bo, bodenT: bodenCustom(bo) ? (/textil|teppich/i.test(r.boden) ? 'textil' : 'hart') : null, dispo: dp, custom: null, notiz: '', photos: [], ...(geb ? { geb: geb[gebOf.idx[ri]].id } : {}) }; });
+  const o = { id: 'o' + uid(), customerId: cu.id, name: '', objNr: nr, nr, ...(geb ? { multi: true, geb } : {}), adresse: d.adresse.trim(), besDatum: isoDay(TODAY), besZeit: '', verkaeufer: (teamList()[0] || {}).name || '', vEmail: '', hinweis: '', calOff: true, calOffLogged: true, art: '',
     days: ['Mo','Di','Mi','Do','Fr'], zeit: '', rate: S.settings.rate, pauschale: null, wasch: false, spezial: false, diverses: '', photos: [], skizze: [], signature: null,
     status: 'gewonnen', created: isoDay(TODAY), sent: null, rooms, av: { ref: nr, from: P.objNr || nr, at: isoDay(TODAY) }, aktiv: true,
-    log: [[isoDay(TODAY), `Leistungsverzeichnis aus altem System übernommen (${rooms.length} Räume, ${P.groups.length} Reinigungsgruppen) für Anpassungsvertrag`]] };
+    log: [[isoDay(TODAY), `Leistungsverzeichnis aus altem System übernommen (${rooms.length} Räume, ${P.groups.length} Reinigungsgruppen${geb ? ', ' + geb.length + ' Gebäude' : ''}) für Anpassungsvertrag`]] };
   S.objects.push(o); o.av.groups = avGroupsOf(o); o.av.snap = avSnapRooms(o); LVSNAP[o.id] = JSON.parse(JSON.stringify({ ...o, log: undefined })); o.lvEditing = true; save();
-  UI.cur = o.id; UI.floor = 'Alle'; UI.av = null; UI.avc = null; closePanel(true); go('bes'); toast(`${rooms.length} Räume übernommen. Jetzt Räume und Leistungen anpassen.`, 'check');
+  UI.cur = o.id; UI.floor = 'Alle'; UI.av = null; UI.avc = null; if (geb) UI.geb = geb[0].id; closePanel(true); go('bes'); toast(`${rooms.length} Räume${geb ? ' in ' + geb.length + ' Gebäuden' : ''} übernommen. Jetzt Räume und Leistungen anpassen.`, 'check');
 }
 function avPickPdf() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf';
@@ -4580,6 +4653,8 @@ const ACT = {
   openObj: el => openPanel({ type: 'obj', id: el.dataset.id }),
   offF: el => { UI.offF = el.dataset.v; renderOff(); },
   avF: el => { UI.avF = el.dataset.v; renderAvv(); },
+  avGebOn: () => { const o = curObj(); if (!o) return; o.multi = true; gebFix(o); if (o.geb.length < 2) o.geb.push({ id: uid(), n: '', a: '' }); UI.geb = o.geb[0].id; save(); renderBes(); toast('In Gebäude aufgeteilt. Raum lange drücken und auf das andere Gebäude ziehen.', 'check'); },
+  avGebOff: () => { const o = curObj(); if (!o) return; o.multi = false; save(); renderBes(); },
   /* Unterschriebener Vertrag ist die neue Ausgangslage: weitere Anpassung ohne erneutes Einlesen */
   avAgain: el => { const o = objOf(el.dataset.id); if (!o || !o.av || !o.av.signed) return; const a = o.av, tot = avTot(o);
     a.hist = (a.hist || []).concat([{ n: (a.hist || []).length + 1, titel: (a.draft || {}).titel || '', tot, sent: a.sent, signed: a.signed, draft: a.draft, key: avKey(o) }]);
