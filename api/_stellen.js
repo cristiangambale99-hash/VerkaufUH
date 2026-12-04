@@ -22,8 +22,11 @@ module.exports = async (b, res) => {
     if (b.action === 'create') {
       const firma = clip(b.kundenname, 120);
       if (!firma) return res.status(200).json({ ok: false, error: 'Kundenname fehlt' });
+      /* Hotelservice: eigene Abteilung im Stellenportal. Solange sie dort nicht besteht (STELLEN_DEPT_HOTEL fehlt), wird nichts angelegt */
+      const hotel = b.dept === 'hotel', deptH = String(E.STELLEN_DEPT_HOTEL || '').trim();
+      if (hotel && !deptH) return res.status(200).json({ ok: false, pending: true, error: 'Im Stellenportal gibt es noch keine Abteilung Hotelservice (STELLEN_DEPT_HOTEL in Vercel fehlt). Die Vakanz ist vorgemerkt.' });
       const payload = {
-        dept: 'UH',
+        dept: hotel ? deptH : 'UH',
         kundenname: firma,
         adresse: clip(b.adresse, 200),
         plzOrt: clip(b.plzOrt, 120),

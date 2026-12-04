@@ -74,6 +74,8 @@ module.exports = async (b, res) => {
     if (act === 'upload') {
       const nr = O.safeNr(b.nr), lang = String(b.lang || '');
       if (!nr || !LANGS.includes(lang)) return fail(res, 'Angaben fehlen');
+      /* Hotelservice: das PDF wurde auf dem Server erstellt (api/pdf, htmlStash) und liegt als tmp-Ablage bereit */
+      if (b.stash) { if (!/^tmp-[\w\-]+$/.test(b.stash)) return fail(res, 'Ablage ungültig'); const a = await assetBytes(b.stash); if (!a) return fail(res, 'PDF nicht gefunden'); const CH = 600000, tot = Math.max(1, Math.ceil(a.b64.length / CH)); for (let i = 0; i < tot; i++) await rpc('api_asset_put', { p_name: 'bk-lv-' + nr + '-' + lang, p_ctype: 'application/pdf', p_idx: i, p_total: tot, p_b64: a.b64.slice(i * CH, (i + 1) * CH) }); return res.status(200).json({ ok: true }); }
       await rpc('api_asset_put', { p_name: 'bk-lv-' + nr + '-' + lang, p_ctype: 'application/pdf', p_idx: +b.idx || 0, p_total: +b.total || 1, p_b64: b.b64 });
       return res.status(200).json({ ok: true });
     }
@@ -81,8 +83,10 @@ module.exports = async (b, res) => {
     if (act === 'chat') {
       const nr = O.safeNr(b.nr), firma = String(b.firma || '').trim();
       if (!nr || !firma) return fail(res, 'Offertnummer und Firma fehlen');
-      const mem = MEMBERS();
-      if (!mem.length) return fail(res, 'Keine Chat-Mitglieder hinterlegt (BEEKEEPER_MEMBERS in Vercel: Benutzer-IDs, durch Komma getrennt)');
+      /* Hotelservice hat ein eigenes Chat-Team: aus den Hotel-Einstellungen (b.members) oder BEEKEEPER_MEMBERS_HOTEL */
+      const hotel = b.team === 'hotel', own = hotel ? (Array.isArray(b.members) ? b.members : []).map(x => String(x || '').trim()).filter(x => /^[\w\-]{6,80}$/.test(x)).slice(0, 30) : [];
+      const mem = hotel ? (own.length ? own : String(E.BEEKEEPER_MEMBERS_HOTEL || '').split(/[\s,;]+/).filter(Boolean)) : MEMBERS();
+      if (!mem.length) return fail(res, hotel ? 'Kein Chat-Team für den Hotelservice hinterlegt. Bitte in den Hotel-Einstellungen unter «Beekeeper-Chat» die Mitglieder wählen.' : 'Keine Chat-Mitglieder hinterlegt (BEEKEEPER_MEMBERS in Vercel: Benutzer-IDs, durch Komma getrennt)');
       const title = (firma + ' – ' + nr).slice(0, 100);
       const desc = String(b.objekt || '').slice(0, 300);
       const c = await call('POST', '/api/2/chats/groups', { json: { title, description: desc || undefined, members: mem.map(id => ({ user_id: id, role: 'ADMIN' })) } });
