@@ -1,8 +1,10 @@
 const { rpc, guard, body, sendMail, assetBytes, HOTEL_RT, HOTEL_CC, HOTEL_FROM } = require('./_lib');
 module.exports = async (req, res) => {
   if (req.method !== 'POST' || !guard(req, res)) return;
-  const { to, subject, text, kind, objectId, filename, stash, lang, annahme } = await body(req);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to || '') || !subject || !text) return res.status(400).json({ error: 'Empfänger, Betreff oder Text fehlt' });
+  const { to: to1, to2, subject, text, kind, objectId, filename, stash, lang, annahme } = await body(req);
+  /* Anpassungsvertrag mit zwei Unterzeichnern: beide erhalten dieselbe Mail */
+  const to = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to2 || '') && String(to2).toLowerCase() !== String(to1 || '').toLowerCase() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to1 || '') ? [to1, to2] : to1;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to1 || '') || !subject || !text) return res.status(400).json({ error: 'Empfänger, Betreff oder Text fehlt' });
   try {
     let attachments;
     if (stash) { if (!/^tmp-[\w\-]+$/.test(stash)) return res.status(400).json({ error: 'stash' }); const a = await assetBytes(stash); if (!a) return res.status(400).json({ error: 'Anhang nicht gefunden' }); attachments = [{ filename: filename || 'Offerte.pdf', content: a.b64 }];

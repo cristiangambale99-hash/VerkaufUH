@@ -35,7 +35,7 @@ async function priv(b, res) {
     s.key = key; s.updated = new Date().toISOString();
     await putJson('avs-' + key, s);
     /* Neuer Versand nach einer Änderung: eine frühere Unterschrift gilt nicht für den neuen Stand */
-    if (b.reset) { try { await rpc('api_asset_del', { p_name: 'avs-res-' + key }); await rpc('api_asset_del', { p_name: 'avs-signed-' + key }); } catch (e) {} }
+    if (b.reset) { for (const n of ['avs-res-', 'avs-signed-', 'avs-part-']) { try { await rpc('api_asset_del', { p_name: n + key }); } catch (e) {} } }
     return res.status(200).json({ ok: true, url: urlOf(key), done: !!(await getJson('avs-res-' + key)) });
   }
   if (b.avs === 'chat') { const s = await getJson('avs-' + key); if (s) { s.chat = b.chat && b.chat.id ? { id: String(b.chat.id), title: String(b.chat.title || '') } : null; await putJson('avs-' + key, s); } return res.status(200).json({ ok: true }); }
@@ -44,14 +44,17 @@ async function priv(b, res) {
 }
 
 /* ---------- Unterschriebenes PDF: Vertragsseite neu mit Unterschrift, dahinter die Beilagen unverändert ---------- */
+/* r: eine Unterschrift oder bei zwei Unterzeichnern [erste, zweite] */
 async function signedPdf(s, r, orig) {
+  const RS = Array.isArray(r) ? r : [r]; r = RS[0];
+  const nmOf = x => x.name + (x.funktion ? ', ' + x.funktion : ''), stOf = x => (RS.length > 1 ? 'Elektronisch am ' : 'Elektronisch unterzeichnet am ') + x.atTxt + ' · Ref. ' + x.ref;
   const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
   const src = await PDFDocument.load(orig, { ignoreEncryption: true }), out = await PDFDocument.create();
   const n0 = Math.max(1, Math.min(+s.avPages || 1, src.getPageCount()));
   let first = null;
   try {
     const R = require('./_render');
-    const { pdf } = await R.render(require('./_av').html(Object.assign({}, s.av || {}, { sigK: r.sig, unterzeichner: r.name + (r.funktion ? ', ' + r.funktion : ''), signTxt: 'Elektronisch unterzeichnet am ' + r.atTxt + ' · Ref. ' + r.ref })));
+    const { pdf } = await R.render(require('./_av').html(Object.assign({}, s.av || {}, { sigK: r.sig, unterzeichner: nmOf(r), signTxt: stOf(r) }, RS[1] ? { sign2: true, sigK2: RS[1].sig, unterzeichner2: nmOf(RS[1]), signTxt2: stOf(RS[1]) } : {})));
     first = await PDFDocument.load(pdf);
   } catch (e) { console.error('avsign render', e && e.message); }
   if (first) { (await out.copyPages(first, first.getPageIndices())).forEach(p => out.addPage(p)); (await out.copyPages(src, src.getPageIndices().slice(n0))).forEach(p => out.addPage(p)); }
@@ -63,10 +66,12 @@ async function signedPdf(s, r, orig) {
     const ink = rgb(0.09, 0.2, 0.23), mute = rgb(0.36, 0.45, 0.47); let y = 760;
     const txt = (t, o = {}) => pg.drawText(safe(o.b ? B : F, t), { x: 56, y, size: o.sz || 10.5, font: o.b ? B : F, color: o.c || ink });
     txt('Elektronische Unterschrift', { b: true, sz: 18 }); y -= 24; txt('Anpassungsvertrag ' + (s.nr || '') + ' · ' + (s.firma || ''), { c: mute }); y -= 40;
-    try { const sig = await out.embedPng(Buffer.from(r.sig.split(',')[1], 'base64')), q = sig.height / sig.width; let w = 240, h = w * q; if (h > 90) { h = 90; w = h / q; } pg.drawImage(sig, { x: 56, y: y - h, width: w, height: h }); y -= h + 6; } catch (e) { y -= 60; }
-    pg.drawLine({ start: { x: 56, y }, end: { x: 316, y }, thickness: 0.8, color: ink }); y -= 16;
-    txt(r.name + (r.funktion ? ', ' + r.funktion : ''), { b: true }); y -= 14; txt(s.firma || '', { c: mute, sz: 9.5 }); y -= 14;
-    txt('Elektronisch unterzeichnet am ' + r.atTxt + ' · ' + r.email + ' · Ref. ' + r.ref, { c: mute, sz: 9 });
+    for (const r of RS) {
+      try { const sig = await out.embedPng(Buffer.from(r.sig.split(',')[1], 'base64')), q = sig.height / sig.width; let w = 240, h = w * q; if (h > 90) { h = 90; w = h / q; } pg.drawImage(sig, { x: 56, y: y - h, width: w, height: h }); y -= h + 6; } catch (e) { y -= 60; }
+      pg.drawLine({ start: { x: 56, y }, end: { x: 316, y }, thickness: 0.8, color: ink }); y -= 16;
+      txt(r.name + (r.funktion ? ', ' + r.funktion : ''), { b: true }); y -= 14; txt(s.firma || '', { c: mute, sz: 9.5 }); y -= 14;
+      txt('Elektronisch unterzeichnet am ' + r.atTxt + ' · ' + r.email + ' · Ref. ' + r.ref, { c: mute, sz: 9 }); y -= 44;
+    }
   }
   out.setTitle('Anpassungsvertrag ' + (s.nr || '')); out.setAuthor('Clean Service Scaramuzzo AG');
   return Buffer.from(await out.save({ useObjectStreams: true }));
@@ -87,12 +92,28 @@ async function pub(b, req, res) {
     const now = nowTxt(), ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
     const ref = crypto.createHash('sha256').update([key, name, email, sig.length, Date.now()].join('|')).digest('hex').slice(0, 12).toUpperCase();
     const r = { key, nr: s.nr, objId: s.objId, name, funktion, email, at: new Date().toISOString(), day: now.day, atTxt: now.txt, ip, ref, sig };
+    /* Zwei Unterzeichner: jede Person unterschreibt für sich über denselben Link. Erst wenn beide vorliegen, gilt der Vertrag als unterzeichnet */
+    let RS = [r];
+    if (s.sign2) {
+      const slot = String(b.slot) === '2' ? 2 : 1, part = (await getJson('avs-part-' + key)) || {};
+      if (part[slot]) return res.status(409).json({ error: 'Diese Unterschrift liegt bereits vor.' });
+      r.slot = slot; part[slot] = r; await putJson('avs-part-' + key, part);
+      if (!(part[1] && part[2])) {
+        const other = slot === 1 ? 2 : 1, oName = (other === 1 ? s.unterzeichner : s.unterzeichner2) || '', oMail = other === 1 ? s.email : s.email2;
+        try { const o = s.objId ? await rpc('api_doc_get', { p_path: 'objects/' + s.objId }) : null;
+          if (o && o.id) { o.av = o.av || {}; o.av.part = Object.assign({}, o.av.part || {}, { [slot]: { name: name + (funktion ? ', ' + funktion : ''), at: now.day, atTxt: now.txt, email } }); o.log = o.log || []; o.upd = Date.now(); o.log.push([now.day, `Anpassungsvertrag ${s.nr || ''}: 1 von 2 Unterschriften erhalten (${name})`]); await rpc('api_doc_put', { p_path: 'objects/' + o.id, p_data: o }); } } catch (e) { console.error('avsign part obj', e && e.message); }
+        if (isMail(oMail) && oMail.toLowerCase() !== email.toLowerCase()) { try { await sendMail({ to: oMail, subject: 'Anpassungsvertrag ' + (s.nr || '') + ': Ihre Unterschrift fehlt noch', text: `Guten Tag${oName ? ' ' + oName : ''}\n\n${name} hat den Anpassungsvertrag ${s.nr || ''} für ${s.firma || ''} soeben unterzeichnet. Damit der Vertrag gültig ist, benötigen wir noch Ihre Unterschrift.\n\n[[BTN:Anpassungsvertrag online unterzeichnen|${urlOf(key)}|Der Link ist persönlich für Sie.]]\n\nFreundliche Grüsse`, kind: 'av', objectId: s.objId, lang: 'de' }); } catch (e) { console.error('avsign mail zweite', e && e.message); } }
+        return res.status(200).json({ ok: true, partial: true, name, atTxt: now.txt });
+      }
+      RS = [part[1], part[2]];
+    }
+    const names = RS.map(x => x.name + (x.funktion ? ', ' + x.funktion : '')).join(' und '), mails = [...new Set(RS.map(x => x.email))];
     /* 1. Unterschriebenen Vertrag ablegen (Ergebnis zuerst sichern, alles Weitere darf die Unterschrift nicht gefährden) */
     const orig = await assetBytes('avs-pdf-' + key); if (!orig) return res.status(404).json({ error: 'Vertragsdokument nicht gefunden. Bitte melden Sie sich bei uns: 0844 355 355.' });
-    const pdf = await signedPdf(s, r, orig.buf);
+    const pdf = await signedPdf(s, RS.length > 1 ? RS : r, orig.buf);
     await O.putAsset('avs-signed-' + key, 'application/pdf', pdf);
-    await putJson('avs-res-' + key, r);
-    const pubR = { at: now.day, atTxt: now.txt, name, funktion, email, ref, pdf: urlOf(key) + '/vertrag', tot: +s.tot || 0, vbTxt: s.vbTxt || '' };
+    await putJson('avs-res-' + key, RS.length > 1 ? Object.assign({}, r, { name: names, funktion: '', email: mails.join(', '), sig: undefined, zwei: true }) : r);
+    const pubR = { at: now.day, atTxt: now.txt, name: RS.length > 1 ? names : name, funktion: RS.length > 1 ? '' : funktion, email: mails.join(', '), ref, pdf: urlOf(key) + '/vertrag', tot: +s.tot || 0, vbTxt: s.vbTxt || '' };
     /* 2. Kundenchat: Info in drei Sprachen und das Leistungsverzeichnis ohne Preise (DE, ES, PT) */
     let bk = { sent: [], errors: ['Kein Kundenchat hinterlegt'] };
     if (s.chat && s.chat.id) {
@@ -108,25 +129,25 @@ async function pub(b, req, res) {
     try {
       const o = s.objId ? await rpc('api_doc_get', { p_path: 'objects/' + s.objId }) : null;
       if (o && o.id) {
-        o.av = Object.assign(o.av || {}, { signed: pubR, bk }); o.log = o.log || []; o.upd = Date.now();
-        o.log.push([now.day, `Anpassungsvertrag ${s.nr || ''} online unterzeichnet von ${name}${funktion ? ' (' + funktion + ')' : ''}`]);
+        o.av = Object.assign(o.av || {}, { signed: pubR, bk }); delete o.av.part; o.log = o.log || []; o.upd = Date.now();
+        o.log.push([now.day, `Anpassungsvertrag ${s.nr || ''} online unterzeichnet von ${RS.length > 1 ? names : name + (funktion ? ' (' + funktion + ')' : '')}`]);
         o.log.push([now.day, bk.errors.length ? 'Kundenchat: ' + (bk.sent.length ? bk.sent.length + ' Nachrichten gesendet, ' : '') + 'Fehler: ' + bk.errors.join(' | ') : `Kundenchat «${bk.chat}»: Info und ${Math.max(0, bk.sent.length - 1)} Leistungsverzeichnisse gesendet`]);
         await rpc('api_doc_put', { p_path: 'objects/' + o.id, p_data: o });
       }
     } catch (e) { console.error('avsign obj', e && e.message); }
     /* 4. Bestätigung an den Kunden, Meldung an unterhalt@ */
     const att = [{ filename: 'Anpassungsvertrag_' + String(s.nr || key).replace(/[^\w\-]/g, '_') + '.pdf', content: pdf.toString('base64') }];
-    const to = [email]; if (isMail(s.email) && s.email.toLowerCase() !== email.toLowerCase()) to.push(s.email);
+    const to = mails.slice(); [s.email, s.sign2 ? s.email2 : ''].forEach(m => { if (isMail(m) && !to.some(x => x.toLowerCase() === m.toLowerCase())) to.push(m); });
     const kText = s.du
       ? `${s.gruss || 'Guten Tag'}\n\nHerzlichen Dank für Deine Unterschrift. Die Anpassung gilt ab ${s.vbTxt || 'dem vereinbarten Datum'}. Unser Reinigungsteam ist informiert.\n\nIm Anhang findest Du den von beiden Seiten unterzeichneten Anpassungsvertrag mit dem angepassten Leistungsverzeichnis (Referenz ${ref}).\n\nFreundliche Grüsse`
       : `${s.gruss || 'Sehr geehrte Damen und Herren'}\n\nHerzlichen Dank für Ihre Unterschrift. Die Anpassung gilt ab ${s.vbTxt || 'dem vereinbarten Datum'}. Unser Reinigungsteam ist informiert.\n\nIm Anhang finden Sie den von beiden Seiten unterzeichneten Anpassungsvertrag mit dem angepassten Leistungsverzeichnis (Referenz ${ref}).\n\nFreundliche Grüsse`;
     try { await sendMail({ to, subject: 'Ihr Anpassungsvertrag · ' + (s.nr || ''), text: kText, kind: 'av-sign', objectId: s.objId, attachments: att, lang: 'de' }); } catch (e) { console.error('avsign mail kunde', e && e.message); }
     const intern = [E.MAIL_REPLY_TO ? String(E.MAIL_REPLY_TO).replace(/^.*<([^>]+)>.*$/, '$1') : 'unterhalt@clean-service.ch'].filter(isMail);
     const bkTxt = !(s.chat && s.chat.id) ? 'Kundenchat: Es war kein Chat hinterlegt. Bitte das Team von Hand informieren.' : bk.errors.length ? `Kundenchat «${bk.chat}»: Nicht alles kam an. Bitte prüfen und das Team bei Bedarf von Hand informieren.\nFehler: ${bk.errors.join(' | ')}` : `Kundenchat «${bk.chat}»: Die Info an das Team und das Leistungsverzeichnis in Deutsch, Spanisch und Portugiesisch sind gesendet.`;
-    const iText = `Guten Tag\n\nDer Anpassungsvertrag ${s.nr || ''} für ${s.firma || ''} wurde soeben online unterzeichnet. Der unterschriebene Vertrag ist angehängt und beim Kunden.\n\nUnterschrieben von: ${name}${funktion ? ', ' + funktion : ''} (${email})\nGültig ab: ${s.vbTxt || '–'}\nNeue Monatspauschale: CHF ${chf(s.tot)} exkl. MwSt.${s.aend ? '\n\nÄnderungen:\n' + s.aend : ''}\n\n${bkTxt}\n\nAufgabe für das Admin-Team Unterhaltsreinigung: Bitte die neue Monatspauschale ab dem Gültigkeitsdatum in Aduna für die Fakturierung anpassen.`;
+    const iText = `Guten Tag\n\nDer Anpassungsvertrag ${s.nr || ''} für ${s.firma || ''} wurde soeben online unterzeichnet. Der unterschriebene Vertrag ist angehängt und beim Kunden.\n\nUnterschrieben von: ${RS.map(x => x.name + (x.funktion ? ', ' + x.funktion : '') + ' (' + x.email + ')').join(' und ')}\nGültig ab: ${s.vbTxt || '–'}\nNeue Monatspauschale: CHF ${chf(s.tot)} exkl. MwSt.${s.aend ? '\n\nÄnderungen:\n' + s.aend : ''}\n\n${bkTxt}\n\nAufgabe für das Admin-Team Unterhaltsreinigung: Bitte die neue Monatspauschale ab dem Gültigkeitsdatum in Aduna für die Fakturierung anpassen.`;
     try { await sendMail({ to: intern, subject: `Anpassungsvertrag unterzeichnet: ${s.nr || ''} · ${s.firma || ''}`, text: iText, kind: 'av-sign-intern', objectId: s.objId, attachments: att, lang: 'de', nocopy: true }); } catch (e) { console.error('avsign mail intern', e && e.message); }
     try { await require('./_push').notify('uh', { title: 'Anpassungsvertrag unterzeichnet', body: `${s.firma || 'Kunde'} · ${s.nr || ''}`, url: '/', tag: 'av-' + key }); } catch (e) {}
-    return res.status(200).json({ ok: true, ref, name: name + (funktion ? ', ' + funktion : ''), atTxt: now.txt });
+    return res.status(200).json({ ok: true, ref, name: RS.length > 1 ? names : name + (funktion ? ', ' + funktion : ''), atTxt: now.txt });
   } catch (e) { console.error('avsign', e); res.status(502).json({ error: 'Das hat gerade nicht geklappt. Bitte in einem Moment nochmals versuchen. (' + String(e.message || e).slice(0, 120) + ')' }); }
 }
 
@@ -160,7 +181,7 @@ async function page(req, res) {
   const send = (code, html) => { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.status(code).send(html); };
   if (!key) return send(404, shell('Link ungültig', '<div class="card ok">Dieser Link ist nicht gültig. Bitte melden Sie sich bei uns: 0844 355 355.</div>'));
   const s = await getJson('avs-' + key); if (!s) return send(404, shell('Vertrag nicht gefunden', '<div class="card ok">Dieser Anpassungsvertrag ist nicht mehr verfügbar. Bitte melden Sie sich bei uns: 0844 355 355.</div>'));
-  const done = await getJson('avs-res-' + key), base = '/a/' + id;
+  const done = await getJson('avs-res-' + key), base = '/a/' + id, two = !!s.sign2, part = two && !done ? ((await getJson('avs-part-' + key)) || {}) : {};
   if (String(req.query.f || '') === 'vertrag') {
     const a = (done && await assetBytes('avs-signed-' + key)) || await assetBytes('avs-pdf-' + key); if (!a) return res.status(404).send('Dokument fehlt');
     res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', 'inline; filename="Anpassungsvertrag_' + String(s.nr || 'Vertrag').replace(/[^\w\-]/g, '_') + '.pdf"'); res.setHeader('Cache-Control', 'no-store'); return res.status(200).send(a.buf);
@@ -170,15 +191,19 @@ async function page(req, res) {
     + ((c.add || []).length + (c.del || []).length + (c.chg || []).length ? `<div class="card ch"><h2>Was sich ändert</h2>${list('Neu dazu', c.add)}${list('Entfällt', c.del, 'del')}${list('Geändert', c.chg)}</div>` : '')
     + `<div class="card"><a class="btn s" href="${base}/vertrag" target="_blank" rel="noopener">Vertrag mit Leistungsverzeichnis als PDF öffnen</a></div>`;
   if (done) return send(200, shell('Anpassungsvertrag unterzeichnet', `<div class="card ok"><b>Vielen Dank.</b><p>Der Anpassungsvertrag wurde am ${esc(done.atTxt)} von ${esc(done.name)} unterzeichnet. Die Bestätigung mit dem Vertrag ist per E-Mail unterwegs.</p></div>` + sum));
-  const form = `<div class="card" id="fm"><h2>Elektronisch unterzeichnen</h2>
-<label for="nm">Vor- und Nachname</label><input id="nm" type="text" autocomplete="name" value="${esc(s.unterzeichner || '')}">
+  /* Zwei Unterzeichner: Stand beider Unterschriften und Auswahl, wer jetzt unterschreibt */
+  const open = two ? [1, 2].filter(n => !part[n]) : [1], S2 = { 1: { n: s.unterzeichner || '', m: s.email || '' }, 2: { n: s.unterzeichner2 || '', m: s.email2 || '' } }, first = open[0] || 1;
+  const stat = two ? `<div class="card"><h2>Zwei Unterschriften nötig</h2><dl class="dl">${[1, 2].map(n => `<dt>${n}. Unterschrift${S2[n].n ? ' · ' + esc(S2[n].n) : ''}</dt><dd style="color:${part[n] ? '#1b7a66' : '#8a6d1f'}">${part[n] ? 'unterzeichnet am ' + esc(part[n].atTxt) + ' von ' + esc(part[n].name) : 'noch offen'}</dd>`).join('')}</dl><p style="margin:10px 0 0;color:#5b7279;font-size:13px">Der Vertrag ist gültig, sobald beide Personen unterzeichnet haben. Beide nutzen denselben Link.</p></div>` : '';
+  const who = two && open.length > 1 ? `<label>Wer unterschreibt jetzt?</label><div style="display:grid;gap:8px">${open.map(n => `<label class="cb" style="margin:0;border:1px solid #b9cfd3;border-radius:8px;padding:10px 12px"><input type="radio" name="sl" value="${n}" ${n === first ? 'checked' : ''}><span>${esc(S2[n].n || n + '. Person')}</span></label>`).join('')}</div>` : '';
+  const form = `<div class="card" id="fm"><h2>${two ? first + '. Unterschrift: e' : 'E'}lektronisch unterzeichnen</h2>${who}
+<label for="nm">Vor- und Nachname</label><input id="nm" type="text" autocomplete="name" value="${esc(two ? S2[first].n : s.unterzeichner || '')}">
 <label for="fu">Funktion (optional)</label><input id="fu" type="text" autocomplete="organization-title">
-<label for="em">E-Mail für die Bestätigung</label><input id="em" type="email" autocomplete="email" inputmode="email" value="${esc(s.email || '')}">
+<label for="em">E-Mail für die Bestätigung</label><input id="em" type="email" autocomplete="email" inputmode="email" value="${esc(two ? S2[first].m : s.email || '')}">
 <div class="row"><label for="cv" style="margin-bottom:0">Unterschrift</label><button type="button" class="lnk" id="clr">Löschen</button></div>
 <div class="sigw"><canvas id="cv" tabindex="0" aria-label="Unterschriftsfeld"></canvas><span id="hint">Hier mit Finger oder Maus unterschreiben</span></div>
 <label class="cb"><input type="checkbox" id="ok"><span>${du ? 'Ich habe den Anpassungsvertrag mit dem Leistungsverzeichnis gelesen und bin einverstanden.' : 'Ich habe den Anpassungsvertrag mit dem Leistungsverzeichnis gelesen und bin damit einverstanden.'}</span></label>
 <div class="err" id="er" role="alert"></div><button class="btn" id="go" type="button">Anpassungsvertrag unterzeichnen</button></div>
-<script>(function(){var ID=${JSON.stringify(id)},cv=document.getElementById('cv'),cx=cv.getContext('2d'),drawn=false,down=false,last=null,$=function(i){return document.getElementById(i)};
+<script>(function(){var ID=${JSON.stringify(id)},S2=${JSON.stringify(two ? S2 : null).replace(/</g, '\\u003c')},SL=${first},cv=document.getElementById('cv'),cx=cv.getContext('2d'),drawn=false,down=false,last=null,$=function(i){return document.getElementById(i)};
 function fit(){var r=cv.getBoundingClientRect(),k=window.devicePixelRatio||1,old=drawn?cv.toDataURL():null;cv.width=r.width*k;cv.height=r.height*k;cx.setTransform(k,0,0,k,0,0);cx.lineWidth=2.2;cx.lineCap='round';cx.lineJoin='round';cx.strokeStyle='#16323a';if(old){var im=new Image();im.onload=function(){cx.drawImage(im,0,0,r.width,r.height)};im.src=old}}
 function pos(e){var r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
 cv.addEventListener('pointerdown',function(e){down=true;last=pos(e);cv.setPointerCapture(e.pointerId);e.preventDefault()});
@@ -186,15 +211,16 @@ cv.addEventListener('pointermove',function(e){if(!down)return;var p=pos(e);cx.be
 ['pointerup','pointercancel','pointerleave'].forEach(function(n){cv.addEventListener(n,function(){down=false})});
 $('clr').addEventListener('click',function(){cx.clearRect(0,0,cv.width,cv.height);drawn=false;$('hint').hidden=false});
 window.addEventListener('resize',fit);fit();
+[].forEach.call(document.querySelectorAll('input[name=sl]'),function(x){x.addEventListener('change',function(){SL=+x.value;$('nm').value=S2[SL].n;$('em').value=S2[SL].m;var h=document.querySelector('#fm h2');if(h)h.textContent=SL+'. Unterschrift: elektronisch unterzeichnen'})});
 $('go').addEventListener('click',function(){var er=$('er'),b=$('go');er.textContent='';
 if($('nm').value.trim().length<3){er.textContent='Bitte Vor- und Nachname eingeben.';$('nm').focus();return}
 if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test($('em').value.trim())){er.textContent='Bitte eine gültige E-Mail-Adresse eingeben.';$('em').focus();return}
 if(!drawn){er.textContent='Bitte im Feld unterschreiben.';return}
 if(!$('ok').checked){er.textContent='Bitte den Anpassungsvertrag bestätigen.';$('ok').focus();return}
 b.disabled=true;b.textContent='Wird übermittelt …';
-fetch('/api/ordner',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({avs:'sign',id:ID,name:$('nm').value,funktion:$('fu').value,email:$('em').value,agb:true,sig:cv.toDataURL('image/png')})})
+fetch('/api/ordner',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({avs:'sign',id:ID,slot:SL,name:$('nm').value,funktion:$('fu').value,email:$('em').value,agb:true,sig:cv.toDataURL('image/png')})})
 .then(function(r){return r.json().then(function(j){return{ok:r.ok,s:r.status,j:j}})}).then(function(x){if(x.ok||x.s===409){location.reload();return}er.textContent=x.j.error||'Das hat nicht geklappt. Bitte nochmals versuchen.';b.disabled=false;b.textContent='Anpassungsvertrag unterzeichnen'})
 .catch(function(){er.textContent='Keine Verbindung. Bitte nochmals versuchen.';b.disabled=false;b.textContent='Anpassungsvertrag unterzeichnen'})});})();</script>`;
-  return send(200, shell('Anpassungsvertrag unterzeichnen', `<p style="margin:14px 2px 0;color:#5b7279">${du ? 'Bitte prüfe die Anpassung und unterzeichne den Vertrag direkt hier.' : 'Bitte prüfen Sie die Anpassung und unterzeichnen Sie den Vertrag direkt hier.'}</p>` + sum + form));
+  return send(200, shell('Anpassungsvertrag unterzeichnen', `<p style="margin:14px 2px 0;color:#5b7279">${du ? 'Bitte prüfe die Anpassung und unterzeichne den Vertrag direkt hier.' : 'Bitte prüfen Sie die Anpassung und unterzeichnen Sie den Vertrag direkt hier.'}</p>` + stat + sum + form));
 }
 module.exports = { priv, pub, page, urlOf, okKey };
