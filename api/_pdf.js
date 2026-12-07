@@ -37,6 +37,8 @@ module.exports = async (req, res) => {
     } catch (e) { console.error('pdf av', e); return res.status(500).json({ error: 'Vertrag konnte nicht erstellt werden: ' + String(e.message || e).slice(0, 300) }); }
   }
   if (!d || typeof d !== 'object' || !Array.isArray(d.rb) || !Array.isArray(d.lv)) return res.status(400).json({ error: 'Daten fehlen' });
+  /* Seiten anpassen: dasselbe Dokument als HTML für den Editor in der App. Die Daten setzt die App selbst an der Stelle __UHDOC_D__ ein, damit die Antwort klein bleibt */
+  if (b.html) { try { res.setHeader('Cache-Control', 'no-store'); return res.status(200).json({ ok: true, html: R.uhOfferHtml(d, { ph: true }) }); } catch (e) { console.error('pdf html', e); return res.status(500).json({ error: 'Vorschau konnte nicht erstellt werden: ' + String(e.message || e).slice(0, 300) }); } }
   try {
     const { pdf, info } = await R.render(R.uhOfferHtml(d), { wait: true });
     res.setHeader('X-Pages', String((info && info.pages) || 0));
@@ -45,7 +47,7 @@ module.exports = async (req, res) => {
       if (!/^tmp-[\w\-]+$/.test(b.stash)) return res.status(400).json({ error: 'name' });
       const CH = 600000, s = pdf.toString('base64'), tot = Math.max(1, Math.ceil(s.length / CH));
       for (let i = 0; i < tot; i++) await rpc('api_asset_put', { p_name: b.stash, p_ctype: 'application/pdf', p_idx: i, p_total: tot, p_b64: s.slice(i * CH, (i + 1) * CH) });
-      return res.status(200).json({ ok: true, name: b.stash, bytes: pdf.length, pages: info && info.pages, over: info && info.over });
+      return res.status(200).json({ ok: true, name: b.stash, bytes: pdf.length, pages: info && info.pages, over: info && info.over, stale: (info && info.stale) || [] });
     }
     res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Cache-Control', 'no-store');
     res.status(200).send(pdf);
