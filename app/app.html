@@ -1369,9 +1369,28 @@ function annDlg(o) {
     <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px"><button type="button" class="btn btn-s" data-act="annLater">Später</button><button type="button" class="btn btn-p" data-act="annStart" data-id="${o.id}">Reinigungsstart einrichten</button></div></div>`;
   document.body.appendChild(d);
 }
+/* Startbesprechung an eine andere Person übergeben: neuer Termin im Kalender der Person, der bisherige wird abgesagt */
+const annHandCan = o => !!(BE_ON && o.annahme && o.annahme.eventId && o.annahme.cal && o.annahme.d && o.annahme.d >= isoDay(TODAY));
+function closeHandDlg() { const d = document.getElementById('handDlg'); if (d) d.remove(); }
+function openHandDlg(o) {
+  closeHandDlg(); const a = o.annahme, cu = custOf(o), team = EINF_TEAM.filter(x => x[1].toLowerCase() !== String(a.cal).toLowerCase());
+  const d = document.createElement('div'); d.id = 'handDlg';
+  d.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(14,40,46,.5);display:grid;place-items:center;padding:16px;overflow:auto';
+  d.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="hdT" style="background:#fff;border-radius:16px;max-width:480px;width:100%;padding:22px 22px 18px;box-shadow:0 20px 60px rgba(0,0,0,.25)">
+    <h2 id="hdT" style="margin:0 0 4px;font-size:19px">Startbesprechung übergeben</h2>
+    <p class="small muted" style="margin:0 0 12px">${esc(cu.firma || '')} · ${esc(a.slotTxt || '')} · bisher ${esc(a.calName || a.cal)}</p>
+    <div class="field"><label for="hdP">Wer übernimmt die Startbesprechung?</label><select id="hdP"><option value="">Bitte wählen</option>${team.map(x => `<option value="${esc(x[1])}">${esc(x[0])} · ${esc(x[1])}</option>`).join('')}<option value="__andere">Andere Person</option></select></div>
+    <div id="hdA" style="display:none;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1;min-width:150px"><label for="hdN">Name</label><input id="hdN" type="text" placeholder="Vor- und Nachname"></div><div class="field" style="flex:1;min-width:170px"><label for="hdM">E-Mail</label><input id="hdM" type="email" placeholder="name@clean-service.ch"></div></div>
+    <div class="infobox" style="margin-top:4px">${ico('i-info')}<div>Der Termin kommt in den Kalender der neuen Person und verschwindet bei ${esc(a.calName || a.cal)}. Datum und Zeit bleiben gleich. <b>Der Kunde erhält von Outlook eine Absage mit dem Hinweis auf die neue Person und eine neue Einladung.</b></div></div>
+    <div id="hdErr" class="small" style="color:var(--cs-err,#b42318);margin-top:8px;min-height:18px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn btn-s" data-act="annHandClose">Abbrechen</button><button type="button" class="btn btn-p" data-act="annHand" data-id="${o.id}"><span class="ld" data-loader></span>Übergeben und Kunden neu einladen</button></div></div>`;
+  d.addEventListener('mousedown', e => { if (e.target === d) closeHandDlg(); });
+  d.querySelector('#hdP').addEventListener('change', e => { d.querySelector('#hdA').style.display = e.target.value === '__andere' ? 'flex' : 'none'; });
+  document.body.appendChild(d); hydrateIcons(d);
+}
 function annBoxHtml(o) {
   const a = o.annahme;
-  if (a) return `<div class="sec-t">Online-Auftragserteilung</div><div style="background:#e8f6f0;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:6px">Angenommen am ${esc(a.atTxt || '')} von <b>${esc(a.name)}</b>${a.funktion ? ', ' + esc(a.funktion) : ''}${a.vbTxt ? '<br>Vertragsbeginn: <b>per ' + esc(a.vbTxt) + '</b>' : ''}<br>Startbesprechung: <b>${esc(a.slotTxt || '')}</b> · ${esc(a.calName || '')}${a.variante ? '<br>Variante: ' + esc(a.variante) : ''}${a.pdf ? `<br><a href="${esc(a.pdf)}" target="_blank" rel="noopener" style="color:#0e7c80">Auftragserteilung (PDF)</a>` : ''}${!(o.start && o.start.datum) ? `<div style="margin-top:8px"><button type="button" class="btn btn-p btn-sm" data-act="annStart" data-id="${o.id}">Reinigungsstart einrichten</button></div>` : ''}</div>`;
+  if (a) return `<div class="sec-t">Online-Auftragserteilung</div><div style="background:#e8f6f0;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:6px">Angenommen am ${esc(a.atTxt || '')} von <b>${esc(a.name)}</b>${a.funktion ? ', ' + esc(a.funktion) : ''}${a.vbTxt ? '<br>Vertragsbeginn: <b>per ' + esc(a.vbTxt) + '</b>' : ''}<br>Startbesprechung: <b>${esc(a.slotTxt || '')}</b> · ${esc(a.calName || '')}${a.variante ? '<br>Variante: ' + esc(a.variante) : ''}${a.pdf ? `<br><a href="${esc(a.pdf)}" target="_blank" rel="noopener" style="color:#0e7c80">Auftragserteilung (PDF)</a>` : ''}${!(o.start && o.start.datum) ? `<div style="margin-top:8px"><button type="button" class="btn btn-p btn-sm" data-act="annStart" data-id="${o.id}">Reinigungsstart einrichten</button></div>` : ''}${annHandCan(o) ? `<div style="margin-top:8px"><button type="button" class="btn btn-s btn-sm" data-act="annHandOpen" data-id="${o.id}">${ico('i-cal', 16)}Startbesprechung übergeben</button></div>` : ''}</div>`;
   if (o.annUrl && o.status === 'versendet') return `<div class="sec-t">Online-Auftragserteilung</div><p class="small muted" style="margin:0 0 6px">Der Kunde hat in der Mail den Knopf «Offerte annehmen». <a href="${esc(o.annUrl)}" target="_blank" rel="noopener" style="color:#0e7c80">Seite des Kunden ansehen</a></p>`;
   return '';
 }
@@ -4949,6 +4968,23 @@ const ACT = {
   },
   startCancel: () => { closeStartDlg(); toast('Reinigungsstart kann beim Kunden nachgetragen werden', 'info'); },
   startOpen: el => { const o = objOf(el.dataset.id); if (o) openStartDlg(o, !(o.start && o.start.datum)); },
+  annHandOpen: el => { const o = objOf(el.dataset.id); if (o && annHandCan(o)) openHandDlg(o); },
+  annHandClose: () => closeHandDlg(),
+  annHand: async el => {
+    const o = objOf(el.dataset.id); if (!o || !annHandCan(o)) return; const a = o.annahme, g = id => ((document.getElementById(id) || {}).value || '').trim(), err = m => { const e = document.getElementById('hdErr'); if (e) e.textContent = m; };
+    const sel = g('hdP'); let name, mail; if (!sel) return err('Bitte wählen, wer die Startbesprechung übernimmt.');
+    if (sel === '__andere') { name = g('hdN'); mail = g('hdM'); if (!name) return err('Bitte den Namen der Person angeben.'); if (!/^[^\s@]+@clean-service\.ch$/i.test(mail)) return err('Bitte eine E-Mail-Adresse von Clean Service angeben.'); }
+    else { const t = EINF_TEAM.find(x => x[1] === sel); name = t[0]; mail = t[1]; }
+    if (mail.toLowerCase() === String(a.cal).toLowerCase()) return err('Der Termin liegt bereits bei dieser Person.');
+    el.classList.add('busy'); el.disabled = true; err('');
+    try {
+      const r = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ an: 'handover', cal: a.cal, eventId: a.eventId, to: mail, toName: name }) }), j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.eventId) throw new Error(j.error || 'HTTP ' + r.status);
+      const o2 = objOf(o.id) || o, von = a.calName || a.cal; o2.annahme = Object.assign({}, o2.annahme, { cal: j.cal, calName: j.calName, eventId: j.eventId });
+      logO(o2, `Startbesprechung ${a.slotTxt || ''} von ${von} an ${name} übergeben: Termin im Kalender von ${name}, Kunde neu eingeladen` + (j.warn ? ' (bisheriger Termin nicht abgesagt)' : '')); save(); closeHandDlg();
+      toast(j.warn || `Startbesprechung an ${name} übergeben`, j.warn ? 'warning' : 'calendar'); if (UI.panel) renderPanel(true); render();
+    } catch (e) { console.error(e); el.classList.remove('busy'); el.disabled = false; err(String(e.message || e)); }
+  },
   annLater: () => { const d = document.getElementById('annDlg'); if (d) d.remove(); },
   annStart: el => { const d = document.getElementById('annDlg'); if (d) d.remove(); const o = objOf(el.dataset.id); if (!o) return; if (o.annahme) { o.annahme.seen = true; if (o.annahme.vb && !(o.start && o.start.datum)) o.start = Object.assign({}, o.start || {}, { datum: o.annahme.vb + '-01' }); save(); } openStartDlg(o, !(o.sp && o.sp.id)); },
   annTest: async () => { const b = document.getElementById('annSt'); if (b) b.innerHTML = '<span class="muted">Prüfe Verbindung …</span>'; await annStatus(); },

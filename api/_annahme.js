@@ -252,12 +252,40 @@ async function pub(b, req, res) {
 }
 
 /* ---------- Aktionen der App (angemeldet) ---------- */
+/* Startbesprechung an eine andere Person übergeben (angemeldet). Outlook kann den Organisator eines Termins nicht wechseln:
+   Der Termin wird mit gleichem Inhalt und gleichen Teilnehmern im Kalender der neuen Person angelegt, danach wird der bisherige
+   Termin mit einem Hinweis abgesagt. Der Kunde erhält dadurch eine Absage und eine neue Einladung. Schlägt das Anlegen fehl,
+   bleibt der bisherige Termin unverändert. */
+const csMail = x => /^[^\s@]+@clean-service\.ch$/i.test(String(x || '').trim());
+async function handover(b, res) {
+  const cal = String(b.cal || '').trim(), to = String(b.to || '').trim(), toName = String(b.toName || '').trim().slice(0, 80), id = String(b.eventId || '');
+  if (!MS_ON()) return res.status(400).json({ error: 'Der Kalender (Microsoft 365) ist nicht verbunden.' });
+  if (!csMail(cal) || !csMail(to) || !toName || !id) return res.status(400).json({ error: 'Angaben unvollständig.' });
+  if (cal.toLowerCase() === to.toLowerCase()) return res.status(400).json({ error: 'Der Termin liegt bereits bei dieser Person.' });
+  const U = m => '/users/' + encodeURIComponent(m) + '/events';
+  let old;
+  try { old = await graph('GET', U(cal) + '/' + encodeURIComponent(id) + '?$select=subject,body,start,end,location,attendees,isCancelled'); }
+  catch (e) { return res.status(e.status === 404 ? 404 : 502).json({ error: e.status === 404 ? 'Der Termin ist im Kalender von ' + cal + ' nicht mehr vorhanden. Bitte in Outlook prüfen.' : String(e.message || e).slice(0, 200) }); }
+  if (old.isCancelled) return res.status(409).json({ error: 'Der Termin ist in Outlook bereits abgesagt.' });
+  const att = (old.attendees || []).map(x => x && x.emailAddress).filter(x => x && x.address && ![to.toLowerCase(), cal.toLowerCase()].includes(String(x.address).toLowerCase())).map(x => ({ emailAddress: { address: x.address, name: x.name || undefined }, type: 'required' }));
+  let neu;
+  try {
+    neu = await graph('POST', U(to), { subject: old.subject, body: { contentType: (old.body && old.body.contentType) || 'HTML', content: (old.body && old.body.content) || '' }, start: old.start, end: old.end,
+      location: { displayName: (old.location && old.location.displayName) || '' }, attendees: att, showAs: 'busy', isReminderOn: true, reminderMinutesBeforeStart: 60, allowNewTimeProposals: true,
+      transactionId: 'handover-' + crypto.createHash('sha1').update(id + '|' + to.toLowerCase()).digest('hex').slice(0, 24) });
+  } catch (e) { return res.status(502).json({ error: 'Der Termin konnte im Kalender von ' + toName + ' nicht angelegt werden, es wurde nichts geändert. ' + String(e.message || e).slice(0, 160) }); }
+  let warn = '';
+  try { await graph('POST', U(cal) + '/' + encodeURIComponent(id) + '/cancel', { comment: 'Der Termin bleibt wie vereinbart bestehen. Neu führt ' + toName + ' die Startbesprechung mit Ihnen durch. Sie erhalten dafür eine neue Einladung. Bei Fragen: 0844 355 355.' }); }
+  catch (e) { warn = 'Der neue Termin steht, der bisherige konnte aber nicht abgesagt werden. Bitte in Outlook im Kalender von ' + cal + ' von Hand absagen.'; }
+  res.status(200).json({ ok: true, eventId: neu.id || '', cal: to, calName: toName, kunde: att.map(x => x.emailAddress.address), warn });
+}
 async function priv(b, res) {
   if (b.an === 'status') {
     const out = { ms: MS_ON(), cal: false };
     if (out.ms) { const cal = String(b.cal || DEF.cal); try { const now = Date.now(); await busyList(cal, now, now + 864e5); out.cal = true; } catch (e) { out.err = String(e.message || e).slice(0, 200); } }
     return res.status(200).json(out);
   }
+  if (b.an === 'handover') return handover(b, res);
   if (b.an === 'put') {
     const nr = O.safeNr(b.nr), s = b.snap; if (!nr || !s || typeof s !== 'object') return res.status(400).json({ error: 'nr/snap' });
     s.nr = nr; s.updated = new Date().toISOString();
