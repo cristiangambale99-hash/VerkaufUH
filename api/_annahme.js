@@ -268,16 +268,24 @@ async function handover(b, res) {
   catch (e) { return res.status(e.status === 404 ? 404 : 502).json({ error: e.status === 404 ? 'Der Termin ist im Kalender von ' + cal + ' nicht mehr vorhanden. Bitte in Outlook prüfen.' : String(e.message || e).slice(0, 200) }); }
   if (old.isCancelled) return res.status(409).json({ error: 'Der Termin ist in Outlook bereits abgesagt.' });
   const att = (old.attendees || []).map(x => x && x.emailAddress).filter(x => x && x.address && ![to.toLowerCase(), cal.toLowerCase()].includes(String(x.address).toLowerCase())).map(x => ({ emailAddress: { address: x.address, name: x.name || undefined }, type: 'required' }));
-  let neu;
-  try {
-    neu = await graph('POST', U(to), { subject: old.subject, body: { contentType: (old.body && old.body.contentType) || 'HTML', content: (old.body && old.body.content) || '' }, start: old.start, end: old.end,
-      location: { displayName: (old.location && old.location.displayName) || '' }, attendees: att, showAs: 'busy', isReminderOn: true, reminderMinutesBeforeStart: 60, allowNewTimeProposals: true,
-      transactionId: 'handover-' + crypto.createHash('sha1').update(id + '|' + to.toLowerCase()).digest('hex').slice(0, 24) });
-  } catch (e) { return res.status(502).json({ error: 'Der Termin konnte im Kalender von ' + toName + ' nicht angelegt werden, es wurde nichts geändert. ' + String(e.message || e).slice(0, 160) }); }
+  /* Hat die App keinen Zugriff auf den Kalender der neuen Person (403, z. B. Diogo), wird der Termin wie bei den internen Einladungen
+     im Kalender des Absenderpostfachs (unterhalt@) angelegt und die Person als Teilnehmer eingeladen: Outlook trägt ihn bei ihr ein. */
+  const orgBox = (() => { const m = /<([^>]+)>/.exec(E.MAIL_FROM || ''); return (m ? m[1] : (E.MAIL_FROM || 'unterhalt@clean-service.ch')).trim(); })();
+  const evOf = (attendees, tx) => ({ subject: old.subject, body: { contentType: (old.body && old.body.contentType) || 'HTML', content: (old.body && old.body.content) || '' }, start: old.start, end: old.end,
+    location: { displayName: (old.location && old.location.displayName) || '' }, attendees, showAs: 'busy', isReminderOn: true, reminderMinutesBeforeStart: 60, allowNewTimeProposals: true,
+    transactionId: 'handover-' + crypto.createHash('sha1').update(id + '|' + tx).digest('hex').slice(0, 24) });
+  let neu, box = to;
+  try { neu = await graph('POST', U(to), evOf(att, to.toLowerCase())); }
+  catch (e) {
+    const noAccess = e.status === 403 || e.status === 401 || e.status === 404;
+    if (!noAccess || orgBox.toLowerCase() === cal.toLowerCase() || orgBox.toLowerCase() === to.toLowerCase()) return res.status(502).json({ error: 'Der Termin konnte im Kalender von ' + toName + ' nicht angelegt werden, es wurde nichts geändert. ' + String(e.message || e).slice(0, 160) });
+    try { box = orgBox; neu = await graph('POST', U(orgBox), evOf([{ emailAddress: { address: to, name: toName }, type: 'required' }].concat(att.filter(x => String(x.emailAddress.address).toLowerCase() !== orgBox.toLowerCase())), 'org|' + to.toLowerCase())); }
+    catch (e2) { return res.status(502).json({ error: 'Der Termin konnte weder im Kalender von ' + toName + ' noch über ' + orgBox + ' angelegt werden, es wurde nichts geändert. ' + String(e2.message || e2).slice(0, 160) }); }
+  }
   let warn = '';
   try { await graph('POST', U(cal) + '/' + encodeURIComponent(id) + '/cancel', { comment: 'Der Termin bleibt wie vereinbart bestehen. Neu führt ' + toName + ' die Startbesprechung mit Ihnen durch. Sie erhalten dafür eine neue Einladung. Bei Fragen: 0844 355 355.' }); }
   catch (e) { warn = 'Der neue Termin steht, der bisherige konnte aber nicht abgesagt werden. Bitte in Outlook im Kalender von ' + cal + ' von Hand absagen.'; }
-  res.status(200).json({ ok: true, eventId: neu.id || '', cal: to, calName: toName, kunde: att.map(x => x.emailAddress.address), warn });
+  res.status(200).json({ ok: true, eventId: neu.id || '', cal: box, calName: toName, via: box === to ? '' : box, kunde: att.map(x => x.emailAddress.address), warn });
 }
 async function priv(b, res) {
   if (b.an === 'status') {

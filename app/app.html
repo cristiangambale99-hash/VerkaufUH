@@ -1373,7 +1373,7 @@ function annDlg(o) {
 const annHandCan = o => !!(BE_ON && o.annahme && o.annahme.eventId && o.annahme.cal && o.annahme.d && o.annahme.d >= isoDay(TODAY));
 function closeHandDlg() { const d = document.getElementById('handDlg'); if (d) d.remove(); }
 function openHandDlg(o) {
-  closeHandDlg(); const a = o.annahme, cu = custOf(o), team = EINF_TEAM.filter(x => x[1].toLowerCase() !== String(a.cal).toLowerCase());
+  closeHandDlg(); const a = o.annahme, cu = custOf(o), team = EINF_TEAM.filter(x => x[1].toLowerCase() !== String(a.cal).toLowerCase() && x[0] !== a.calName);
   const d = document.createElement('div'); d.id = 'handDlg';
   d.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(14,40,46,.5);display:grid;place-items:center;padding:16px;overflow:auto';
   d.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="hdT" style="background:#fff;border-radius:16px;max-width:480px;width:100%;padding:22px 22px 18px;box-shadow:0 20px 60px rgba(0,0,0,.25)">
@@ -4975,13 +4975,13 @@ const ACT = {
     const sel = g('hdP'); let name, mail; if (!sel) return err('Bitte wählen, wer die Startbesprechung übernimmt.');
     if (sel === '__andere') { name = g('hdN'); mail = g('hdM'); if (!name) return err('Bitte den Namen der Person angeben.'); if (!/^[^\s@]+@clean-service\.ch$/i.test(mail)) return err('Bitte eine E-Mail-Adresse von Clean Service angeben.'); }
     else { const t = EINF_TEAM.find(x => x[1] === sel); name = t[0]; mail = t[1]; }
-    if (mail.toLowerCase() === String(a.cal).toLowerCase()) return err('Der Termin liegt bereits bei dieser Person.');
+    if (mail.toLowerCase() === String(a.cal).toLowerCase() || name === a.calName) return err('Der Termin liegt bereits bei dieser Person.');
     el.classList.add('busy'); el.disabled = true; err('');
     try {
       const r = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ an: 'handover', cal: a.cal, eventId: a.eventId, to: mail, toName: name }) }), j = await r.json().catch(() => ({}));
       if (!r.ok || !j.eventId) throw new Error(j.error || 'HTTP ' + r.status);
       const o2 = objOf(o.id) || o, von = a.calName || a.cal; o2.annahme = Object.assign({}, o2.annahme, { cal: j.cal, calName: j.calName, eventId: j.eventId });
-      logO(o2, `Startbesprechung ${a.slotTxt || ''} von ${von} an ${name} übergeben: Termin im Kalender von ${name}, Kunde neu eingeladen` + (j.warn ? ' (bisheriger Termin nicht abgesagt)' : '')); save(); closeHandDlg();
+      logO(o2, `Startbesprechung ${a.slotTxt || ''} von ${von} an ${name} übergeben: ${j.via ? 'Einladung über ' + j.via + ' an ' + name : 'Termin im Kalender von ' + name}, Kunde neu eingeladen` + (j.warn ? ' (bisheriger Termin nicht abgesagt)' : '')); save(); closeHandDlg();
       toast(j.warn || `Startbesprechung an ${name} übergeben`, j.warn ? 'warning' : 'calendar'); if (UI.panel) renderPanel(true); render();
     } catch (e) { console.error(e); el.classList.remove('busy'); el.disabled = false; err(String(e.message || e)); }
   },
