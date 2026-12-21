@@ -19,14 +19,15 @@ const escH = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&a
 function vertragHtml(s, r, n, opts) {
   const R = require('./_render'), A = R.assets();
   const ort = [s.objekt, s.adresse].filter(Boolean).join(', ');
-  const rows = [['Vertragsbeginn', r.vbTxt || s.start || 'Nach Vereinbarung'], ['Leistung', 'Unterhaltsreinigung gemäss Raumbuch und Leistungsverzeichnis' + (s.reinigung ? ', ' + s.reinigung : '')], ['Monatspauschale', 'CHF ' + chfTxt(r.betrag) + ' exkl. MwSt.' + (r.variante ? ' · ' + r.variante : '')], ['Vertragsdauer', s.dauerTxt || 'Unbefristet, kündbar mit 3 Monaten Frist auf Monatsende'], ['Online angenommen', (r.atTxt || '') + ', von ' + (r.name || '') + (r.funktion ? ' (' + r.funktion + ')' : '')]];
+  const rows = [['Vertragsbeginn', r.vbTxt || s.start || 'Nach Vereinbarung'], ['Leistung', 'Unterhaltsreinigung gemäss Raumbuch und Leistungsverzeichnis' + (s.reinigung ? ', ' + s.reinigung : '')], ['Monatspauschale', 'CHF ' + chfTxt(r.betrag) + ' exkl. MwSt.' + (r.variante ? ' · ' + r.variante : '')], ['Vertragsdauer', s.dauerTxt || 'Unbefristet, kündbar mit 3 Monaten Frist auf Monatsende'], ['Online angenommen', (r.atTxt || '') + ', von ' + (r.name || '') + (r.funktion ? ' (' + r.funktion + ')' : '') + (r.sig2 ? ' und ' + (r.sig2.name || '') + (r.sig2.funktion ? ' (' + r.sig2.funktion + ')' : '') : '')]];
   const next = opts.nextTxt || 'Unsere Administration meldet sich für einen Besprechungstermin vor Ort bei Ihnen. Fragen beantworten wir gerne unter 0844 355 355 oder unterhalt@clean-service.ch.';
   const body = '<section class="pg" style="background:#fff url(' + A.LH + ') 0 0/100% 100% no-repeat"><div class="hd"><div class="m"><b>' + String(n).padStart(2, '0') + '&nbsp;&nbsp;Reinigungsvertrag</b><br>Offerte ' + escH(s.nr) + ' · ' + escH(s.firma) + '</div></div><div class="in sigpg">'
     + '<div class="eb">Reinigungsvertrag</div><h1>Reinigungsvertrag</h1><p style="margin:0 0 4mm">Basierend auf der Offerte ' + escH(s.nr) + (s.rev ? ' (Rev. ' + s.rev + ')' : '') + ' erteilt ' + (s.firma ? 'die ' + escH(s.firma) : 'der Auftraggeber') + ' der Clean Service Scaramuzzo AG den Auftrag für die Unterhaltsreinigung' + (ort ? ' am Objekt ' + escH(ort) : '') + '. Es gelten die Offerte, das Raumbuch, das Leistungsverzeichnis und die Allgemeinen Geschäftsbedingungen.</p>'
     + '<table class="pr cp" style="margin-bottom:5mm"><colgroup><col style="width:52mm"><col></colgroup><tbody>' + rows.map(([k, v]) => '<tr><td>' + k + '</td><td style="font-weight:normal">' + escH(v) + '</td></tr>').join('') + '</tbody></table>'
-    + '<div class="sig"><div><div class="l"><img src="' + escH(r.sig) + '" alt=""></div><small>Auftraggeber: ' + escH(s.firma) + '<br>' + escH(r.name) + (r.funktion ? ', ' + escH(r.funktion) : '') + '</small><div class="esig">Elektronisch unterzeichnet am ' + escH(r.atTxt) + ' · Referenz ' + escH(r.ref) + '</div></div>'
-    + '<div><div class="l" style="border-bottom:0"><img src="data:image/png;base64,' + SIG_MIRCO + '" alt="" style="max-height:19mm;margin-bottom:-2mm"></div><small>Auftragnehmer: Clean Service Scaramuzzo AG<br>Mirco Scaramuzzo, Inhaber und Geschäftsführer</small><div class="esig">Hinterlegte Unterschrift, Effretikon</div></div></div>'
-    + '<div class="box" style="margin-top:8mm"><b>Nächste Schritte.</b> ' + escH(next) + '</div><p class="note" style="margin-top:4mm">Dieser Vertrag entspricht der Offerte ' + escH(s.nr) + ' mit allen Beilagen. Eine Kopie geht an unterhalt@clean-service.ch.' + (r.email ? ' Elektronisch erteilt über ' + escH(opts.host || 'offertplattform-uh.vercel.app') + ' · ' + escH(r.email) + (r.ip ? ' · IP ' + escH(r.ip) : '') + '.' : '') + '</p></div>'
+    + '<div class="sig"' + (r.sig2 && r.sig2.sig ? ' style="gap:5mm 12mm;margin-top:6mm"' : '') + '><div><div class="l"><img src="' + escH(r.sig) + '" alt=""></div><small>Auftraggeber: ' + escH(s.firma) + '<br>' + escH(r.name) + (r.funktion ? ', ' + escH(r.funktion) : '') + '</small><div class="esig">Elektronisch unterzeichnet am ' + escH(r.atTxt) + ' · Referenz ' + escH(r.ref) + '</div></div>'
+    + '<div><div class="l" style="border-bottom:0"><img src="data:image/png;base64,' + SIG_MIRCO + '" alt="" style="max-height:19mm;margin-bottom:-2mm"></div><small>Auftragnehmer: Clean Service Scaramuzzo AG<br>Mirco Scaramuzzo, Inhaber und Geschäftsführer</small><div class="esig">Hinterlegte Unterschrift, Effretikon</div></div>'
+    + (r.sig2 && r.sig2.sig ? '<div><div class="l"><img src="' + escH(r.sig2.sig) + '" alt=""></div><small>Auftraggeber: ' + escH(s.firma) + '<br>' + escH(r.sig2.name) + (r.sig2.funktion ? ', ' + escH(r.sig2.funktion) : '') + '</small><div class="esig">Elektronisch unterzeichnet am ' + escH(r.atTxt) + ' · Referenz ' + escH(r.ref) + '</div></div>' : '') + '</div>'
+    + '<div class="box" style="margin-top:' + (r.sig2 && r.sig2.sig ? 6 : 8) + 'mm"><b>Nächste Schritte.</b> ' + escH(next) + '</div><p class="note" style="margin-top:4mm">Dieser Vertrag entspricht der Offerte ' + escH(s.nr) + ' mit allen Beilagen. Eine Kopie geht an unterhalt@clean-service.ch.' + (r.email ? ' Elektronisch erteilt über ' + escH(opts.host || 'offertplattform-uh.vercel.app') + ' · ' + escH(r.email) + (r.ip ? ' · IP ' + escH(r.ip) : '') + '.' : '') + '</p></div>'
     + '<div class="isonew">' + A.BADGES.map(b => '<div>' + b + '</div>').join('') + '</div></section>';
   return R.shell('<div class="doc">' + body + '</div>');
 }
@@ -65,7 +66,7 @@ async function vertragPdf(s, r, offerPdf, opts = {}) {
   /* Vertragstabelle */
   const rows = [['Vertragsbeginn', r.vbTxt || s.start || 'Nach Vereinbarung'], ['Leistung', 'Unterhaltsreinigung gemäss Raumbuch und Leistungsverzeichnis' + (s.reinigung ? ', ' + s.reinigung : '')],
     ['Monatspauschale', `CHF ${chfTxt(r.betrag)} exkl. MwSt.${r.variante ? ' · ' + r.variante : ''}`], ['Vertragsdauer', s.dauerTxt || 'Unbefristet, kündbar mit 3 Monaten Frist auf Monatsende'],
-    ['Online angenommen', `${r.atTxt || ''}, von ${r.name || ''}${r.funktion ? ' (' + r.funktion + ')' : ''}`]];
+    ['Online angenommen', `${r.atTxt || ''}, von ${r.name || ''}${r.funktion ? ' (' + r.funktion + ')' : ''}${r.sig2 ? ' und ' + (r.sig2.name || '') + (r.sig2.funktion ? ' (' + r.sig2.funktion + ')' : '') : ''}`]];
   const c1 = 52 * MM; pg.drawLine({ start: { x: X, y: y + 2 * MM }, end: { x: X + W, y: y + 2 * MM }, thickness: 1, color: TEAL });
   rows.forEach(([k, v]) => { const ls = wrap(v, F, 8.6, W - c1 - 2 * MM); const h = Math.max(1, ls.length) * 4.2 * MM + 3.2 * MM; y -= 4.4 * MM; txt(k, { b: true, sz: 8.2, y }); ls.forEach((l, i) => txt(l, { x: X + c1, y: y - i * 4.2 * MM, sz: 8.6 })); y -= h - 4.4 * MM; pg.drawLine({ start: { x: X, y: y + 0.6 * MM }, end: { x: X + W, y: y + 0.6 * MM }, thickness: 0.5, color: LINE }); });
   /* Unterschriften */
@@ -77,6 +78,14 @@ async function vertragPdf(s, r, offerPdf, opts = {}) {
   txt(`Auftraggeber: ${s.firma || ''}`, { sz: 7, c: MUTE, y: yl }); txt('Auftragnehmer: Clean Service Scaramuzzo AG', { x: xR, sz: 7, c: MUTE, y: yl }); yl -= 3.6 * MM;
   txt(`${r.name || ''}${r.funktion ? ', ' + r.funktion : ''}`, { sz: 7, c: MUTE, y: yl }); txt('Mirco Scaramuzzo, Inhaber und Geschäftsführer', { x: xR, sz: 7, c: MUTE, y: yl }); yl -= 4.2 * MM;
   txt(`Elektronisch unterzeichnet am ${r.atTxt || ''} · Referenz ${r.ref || ''}`, { sz: 6.4, c: MUTE, y: yl }); txt('Hinterlegte Unterschrift, Effretikon', { x: xR, sz: 6.4, c: MUTE, y: yl });
+  if (r.sig2 && r.sig2.sig) {   /* zweite Unterschrift des Auftraggebers, unter der ersten */
+    const b2 = yl - 22 * MM;
+    try { const g = await out.embedPng(Buffer.from(String(r.sig2.sig).split(',')[1] || '', 'base64')); const q = g.height / g.width; let w = Math.min(colW, 62 * MM), h = w * q; if (h > 16 * MM) { h = 16 * MM; w = h / q; } pg.drawImage(g, { x: X, y: b2 + 1 * MM, width: w, height: h }); } catch (e) {}
+    pg.drawLine({ start: { x: X, y: b2 }, end: { x: X + colW, y: b2 }, thickness: 0.8, color: INK });
+    yl = b2 - 4.2 * MM; txt(`Auftraggeber: ${s.firma || ''}`, { sz: 7, c: MUTE, y: yl }); yl -= 3.6 * MM;
+    txt(`${r.sig2.name || ''}${r.sig2.funktion ? ', ' + r.sig2.funktion : ''}`, { sz: 7, c: MUTE, y: yl }); yl -= 4.2 * MM;
+    txt(`Elektronisch unterzeichnet am ${r.atTxt || ''} · Referenz ${r.ref || ''}`, { sz: 6.4, c: MUTE, y: yl });
+  }
   /* Nächste Schritte */
   y = yl - 12 * MM; const boxT = opts.nextTxt || 'Unsere Administration meldet sich für einen Besprechungstermin vor Ort bei Ihnen. Fragen beantworten wir gerne unter 0844 355 355 oder unterhalt@clean-service.ch.';
   const bl = wrap('Nächste Schritte. ' + boxT, F, 8.6, W - 12 * MM), bh = bl.length * 4.6 * MM + 9 * MM;

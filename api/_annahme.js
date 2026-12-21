@@ -140,6 +140,12 @@ async function auftragPdfPlain(s, r, c) {
   pg.drawLine({ start: { x: X, y }, end: { x: X + 260, y }, thickness: 0.8, color: ink }); y -= 16;
   txt(r.name + (r.funktion ? ', ' + r.funktion : ''), { b: true }); y -= 14;
   txt(s.firma || '', { c: mute, sz: 9.5 }); y -= 14;
+  if (r.sig2 && r.sig2.sig) {
+    const x2 = X + 280, yT = y + 44;
+    try { const g = await doc.embedPng(Buffer.from(r.sig2.sig.split(',')[1], 'base64')), q = g.height / g.width; let w = 190, h = w * q; if (h > 70) { h = 70; w = h / q; } pg.drawImage(g, { x: x2, y: yT + 4, width: w, height: h }); } catch (e) {}
+    pg.drawLine({ start: { x: x2, y: yT }, end: { x: x2 + 200, y: yT }, thickness: 0.8, color: ink });
+    txt(r.sig2.name + (r.sig2.funktion ? ', ' + r.sig2.funktion : ''), { x: x2, y: yT - 16, b: true }); txt(s.firma || '', { x: x2, y: yT - 30, c: mute, sz: 9.5 });
+  }
   txt((en ? 'Signed electronically on ' : 'Elektronisch unterzeichnet am ') + r.atTxt, { c: mute, sz: 9.5 });
   const foot = `${en ? 'Electronically awarded via' : 'Elektronisch erteilt über'} ${O.base().replace(/^https?:\/\//, '')} · ${r.email} · IP ${r.ip || '–'} · ${en ? 'Ref.' : 'Ref.'} ${r.ref}`;
   pg.drawLine({ start: { x: X, y: 70 }, end: { x: X + W, y: 70 }, thickness: 0.6, color: line });
@@ -163,7 +169,7 @@ async function pub(b, req, res) {
   const s = await getJson('ann-' + nr); if (!s) return res.status(404).json({ error: 'Offerte nicht gefunden' });
   const done = await getJson('ann-res-' + nr);
   if (done) return res.status(409).json({ error: lg(s) === 'en' ? 'This order has already been placed.' : 'Der Auftrag wurde bereits erteilt.', done: { slotTxt: done.slotTxt, atTxt: done.atTxt } });
-  const NC = noCal(s) || (isHotel(s) && !(await calOk(cfgOf(s).cal)));
+  const NC = noCal(s) || !(await calOk(cfgOf(s).cal));   /* kein Zugriff auf den Kalender der Objektleitung: Auftrag trotzdem online, Termin wird danach vereinbart */
   if (!MS_ON() && !NC) return res.status(503).json({ error: lg(s) === 'en' ? 'Online booking is currently unavailable. Please call us on 0844 355 355.' : 'Die Online-Terminwahl ist gerade nicht verfügbar. Bitte rufen Sie uns an: 0844 355 355.' });
   const c = cfgOf(s);
   try {
@@ -180,6 +186,14 @@ async function pub(b, req, res) {
       const vb = String(b.vb || ''); if (!vbOk(vb)) return err(en ? 'Please choose a start date at least 10 days from today.' : 'Bitte ein Startdatum frühestens 10 Tage ab heute wählen.');
       if (!b.agb) return err(en ? 'Please accept the offer and its conditions.' : 'Bitte die Offerte und die Konditionen bestätigen.');
       const sig = String(b.sig || ''); if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(sig) || sig.length < 1200 || sig.length > 600000) return err(en ? 'Please sign in the box.' : 'Bitte im Feld unterschreiben.');
+      /* Zweite Unterschrift des Auftraggebers am gleichen Bildschirm (freiwillig, z. B. bei Kollektivunterschrift zu zweien) */
+      let s2 = null;
+      if (b.sig2 && typeof b.sig2 === 'object') {
+        const n2 = String(b.sig2.name || '').trim().slice(0, 80), f2 = String(b.sig2.funktion || '').trim().slice(0, 80), g2 = String(b.sig2.sig || '');
+        if (n2.length < 3) return err(en ? 'Please enter the first and last name of the second signatory.' : 'Bitte Vor- und Nachname der zweiten Person eingeben.');
+        if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(g2) || g2.length < 1200 || g2.length > 600000) return err(en ? 'The second signature is missing.' : 'Die zweite Unterschrift fehlt noch.');
+        s2 = { name: n2, funktion: f2, sig: g2, sigArt: ['typ', 'draw'].includes(b.sig2.sigArt) ? b.sig2.sigArt : 'draw' };
+      }
       const vars = Array.isArray(s.vars) ? s.vars : []; let betrag = +s.monthly || 0, variante = '';
       if (vars.length > 1) { const v = vars[+b.v]; if (!v) return err(en ? 'Please choose a price option.' : 'Bitte eine Preisvariante wählen.'); betrag = +v.m || 0; variante = v.n || ''; }
       /* Termin nochmals live prüfen: nur Raster-Zeiten, im erlaubten Zeitraum, noch frei */
@@ -193,7 +207,7 @@ async function pub(b, req, res) {
       const busy = await busyList(c.cal, a - c.puffer * 60000 - 3600000, e2 + c.puffer * 60000 + 3600000);
       if (overlaps(busy, a - c.puffer * 60000, e2 + c.puffer * 60000)) return res.status(409).json({ error: en ? 'This time has just been taken. Please choose another one.' : 'Dieser Termin wurde soeben vergeben. Bitte wählen Sie einen anderen.', taken: true });
       }
-      const ADM = isAdm(s);
+      const ADM = !isHotel(s) && NC;
       const sTxt = NC ? (ADM ? (en ? 'Our administration will contact you to arrange an on-site meeting' : ADM_TXT) : c.calName + ' vereinbart den Termin telefonisch') : slotTxt(s, date, t, c.dauer), nowP = zParts(Date.now());
       const atTxt = `${String(nowP.d).padStart(2, '0')}.${String(nowP.m).padStart(2, '0')}.${nowP.y}, ${hhmm(nowP.h * 60 + nowP.mi)}${en ? '' : ' Uhr'}`;
       const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
@@ -201,6 +215,8 @@ async function pub(b, req, res) {
       const vbT = vbTxt(vb, en);
       const sigArt = ['typ', 'draw'].includes(b.sigArt) ? b.sigArt : 'draw';
       const r = { nr, rev: s.rev || 0, objId: s.objId, vb, vbTxt: vbT, sigArt, name, funktion, email, d: date, t, iso: new Date(a).toISOString(), slotTxt: sTxt, at: new Date().toISOString(), atTxt, ip, ref, betrag, variante, sig };
+      if (s2) r.sig2 = s2;
+      const wer2 = s2 ? ' und ' + s2.name + (s2.funktion ? ' (' + s2.funktion + ')' : '') : '';
       /* 1. Termin im Kalender des Objektleiters, Kunde als Teilnehmer (Outlook verschickt die Einladung) */
       if (!NC) {
       const subj = (en ? 'Kick-off meeting maintenance cleaning: ' : 'Startbesprechung ' + LS(s) + ': ') + (s.firma || '') + ' (' + (en ? 'Offer ' : 'Offerte ') + nr + ')';
@@ -219,7 +235,7 @@ async function pub(b, req, res) {
       const pdf = isHotel(s) ? await auftragPdf(s, r, c) : await require('./_vertrag').vertragPdf(s, r, offerPdf, { host: O.base().replace(/^https?:\/\//, ''), nextTxt: ADM ? undefined : `Die Startbesprechung mit unserem ${c.calRolle} ${c.calName} findet am ${sTxt} statt. Fragen beantworten wir gerne unter 0844 355 355 oder unterhalt@clean-service.ch.` });
       await O.putAsset('ann-auf-' + nr, 'application/pdf', pdf);
       await putJson('ann-res-' + nr, r);
-      const pub = Object.assign({}, r); delete pub.sig; pub.pdf = urlOf(nr) + '/auftrag'; pub.cal = c.cal; pub.calName = c.calName;
+      const pub = Object.assign({}, r); delete pub.sig; if (pub.sig2) pub.sig2 = { name: pub.sig2.name, funktion: pub.sig2.funktion }; pub.pdf = urlOf(nr) + '/auftrag'; pub.cal = c.cal; pub.calName = c.calName;
       try { await rpc('api_doc_put', { p_path: 'annahmen/' + (s.objId || nr), p_data: pub }); } catch (e) {}
       /* 3. Offerte sofort auf «Gewonnen» setzen (Nachfassung endet), die App richtet danach den Reinigungsstart ein */
       if (isHotel(s)) { try { const h = s.objId ? await rpc('api_doc_get', { p_path: 'hotel/' + s.objId }) : null; if (h && h.id) { h.status = 'gewonnen'; h.gewonnenAm = todayZ(); h.annahme = pub; h.aktiv = false; h.auftragAm = todayZ(); h.upd = Date.now();   /* «Auftragserteilung erhalten»: der Objektleiter setzt den Kunden im Tool auf Aktiv */ await rpc('api_doc_put', { p_path: 'hotel/' + h.id, p_data: h }); } } catch (e) {} }
@@ -229,7 +245,7 @@ async function pub(b, req, res) {
           const d0 = todayZ(); o.log = o.log || [];
           if (o.status !== 'gewonnen') { o.status = 'gewonnen'; o.log.push([d0, 'Auftragserteilung erhalten, Nachfassung beendet']); }
           o.annahme = pub; o.revOpen = false; o.aktiv = false; o.aktivAb = vbDay(vb); o.auftragAm = d0;
-          o.log.push([d0, `Reinigungsvertrag online unterzeichnet von ${name}${funktion ? ' (' + funktion + ')' : ''}, Vertragsbeginn ${vbT}${ADM ? '' : ', Startbesprechung ' + sTxt + ' mit ' + c.calName}`]);
+          o.log.push([d0, `Reinigungsvertrag online unterzeichnet von ${name}${funktion ? ' (' + funktion + ')' : ''}${wer2}, Vertragsbeginn ${vbT}${ADM ? '' : ', Startbesprechung ' + sTxt + ' mit ' + c.calName}`]);
           await rpc('api_doc_put', { p_path: 'objects/' + o.id, p_data: o });
         }
       } catch (e) {}
@@ -242,10 +258,10 @@ async function pub(b, req, res) {
         : `${s.gruss || 'Sehr geehrte Damen und Herren'}\n\nHerzlichen Dank für Ihren Auftrag. Wir freuen uns auf die Zusammenarbeit. ${isHotel(s) ? 'Der ' + LS(s) + ' startet' : 'Die Unterhaltsreinigung beginnt'} am ${vbT}.\n\n${ADM ? 'Unsere Administration meldet sich in den nächsten Tagen bei Ihnen für einen Besprechungstermin vor Ort.' : NC ? `Unser ${c.calRolle} ${c.calName} meldet sich in den nächsten Tagen telefonisch bei Ihnen, um den Termin für die Startbesprechung zu vereinbaren.` : `Die Startbesprechung mit unserem ${c.calRolle} ${c.calName} findet am ${sTxt}${ort ? ' statt, vor Ort an der ' + ort : ' statt'}. Die Einladung für Ihren Kalender erhalten Sie in einer separaten E-Mail.`}\n\n${isHotel(s) ? `Im Anhang finden Sie Ihre unterschriebene Auftragserteilung (Referenz ${ref}).` : `Im Anhang finden Sie Ihren Reinigungsvertrag: die Offerte mit allen Beilagen und die von beiden Seiten unterzeichnete Vertragsseite (Referenz ${ref}).`}\n\nFreundliche Grüsse`;
       let kOk = true; try { await sendMail({ to, subject: (isHotel(s) ? (en ? 'Order confirmation and kick-off meeting · ' : NC ? 'Auftragsbestätigung · ' : 'Auftragsbestätigung und Startbesprechung · ') : (en ? 'Your order / cleaning contract · ' : 'Ihr Auftrag / Reinigungsvertrag · ')) + nr, text: kText, kind: 'annahme', objectId: s.objId, attachments: att, lang: en ? 'en' : 'de', from: isHotel(s) ? HOTEL_FROM : undefined, replyTo: isHotel(s) ? HOTEL_RT : undefined }); } catch (e) { kOk = false; }
       const intern = (isHotel(s) ? ['hotelservice@clean-service.ch', c.cal] : [E.MAIL_REPLY_TO ? String(E.MAIL_REPLY_TO).replace(/^.*<([^>]+)>.*$/, '$1') : 'unterhalt@clean-service.ch', c.cal]).filter(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x || '')).filter((x, i, a) => x && a.indexOf(x) === i);
-      const iText = `Guten Tag\n\nDie Offerte ${nr}${s.rev ? ' (Rev. ' + s.rev + ')' : ''} für ${s.firma || ''}${ort ? ', ' + ort : ''} wurde soeben online angenommen.${isHotel(s) ? '' : ' Der Reinigungsvertrag (Offerte mit Vertragsseite, beide Unterschriften) ist angehängt und beim Kunden. Status im Verkaufstool: Auftragserteilung erhalten, Aktiv ab Vertragsbeginn.'}\n\nUnterschrieben von: ${name}${funktion ? ', ' + funktion : ''} (${email})\nGewünschter Vertragsbeginn: ${vbT}\n${isHotel(s) ? 'Preise: ' + (s.preis || 'gemäss Offerte') : `Monatlicher Pauschalbetrag: CHF ${chfTxt(betrag)} exkl. MwSt.${variante ? ' (' + variante + ')' : ''}`}\n${NC ? `Startbesprechung: Bitte den Termin telefonisch mit dem Kunden vereinbaren (${c.calName}).` : `Startbesprechung: ${sTxt} mit ${c.calName}. Der Termin steht im Kalender, der Kunde hat die Einladung erhalten.`}\n\n${isHotel(s) ? 'Die Offerte steht im Verkaufstool auf «Auftragserteilung erhalten». Die unterschriebene Auftragserteilung ist angehängt.\n\nNächster Schritt: Offerte im Verkaufstool öffnen, Vakanz Ja oder Nein wählen und «Aktiv setzen». Der Gruppenchat in Beekeeper mit den Leistungsverzeichnissen in allen Sprachen wird dabei automatisch erstellt, danach steht der Kunde unter «Gewonnen».' : 'Die Offerte steht in der Offertplattform auf «Gewonnen». Bitte dort Reinigungsstart und Einführung festlegen, damit Stellenportal und Gruppenchat starten.'}${kOk ? '' : '\n\nAchtung: Die Bestätigung an den Kunden konnte nicht gesendet werden. Bitte die angehängte Auftragserteilung manuell zustellen.'}\n\nFreundliche Grüsse`;
+      const iText = `Guten Tag\n\nDie Offerte ${nr}${s.rev ? ' (Rev. ' + s.rev + ')' : ''} für ${s.firma || ''}${ort ? ', ' + ort : ''} wurde soeben online angenommen.${isHotel(s) ? '' : ' Der Reinigungsvertrag (Offerte mit Vertragsseite, beide Unterschriften) ist angehängt und beim Kunden. Status im Verkaufstool: Auftragserteilung erhalten, Aktiv ab Vertragsbeginn.'}\n\nUnterschrieben von: ${name}${funktion ? ', ' + funktion : ''} (${email})${wer2}\nGewünschter Vertragsbeginn: ${vbT}\n${isHotel(s) ? 'Preise: ' + (s.preis || 'gemäss Offerte') : `Monatlicher Pauschalbetrag: CHF ${chfTxt(betrag)} exkl. MwSt.${variante ? ' (' + variante + ')' : ''}`}\n${NC ? `Startbesprechung: Bitte den Termin telefonisch mit dem Kunden vereinbaren (${c.calName}).` : `Startbesprechung: ${sTxt} mit ${c.calName}. Der Termin steht im Kalender, der Kunde hat die Einladung erhalten.`}\n\n${isHotel(s) ? 'Die Offerte steht im Verkaufstool auf «Auftragserteilung erhalten». Die unterschriebene Auftragserteilung ist angehängt.\n\nNächster Schritt: Offerte im Verkaufstool öffnen, Vakanz Ja oder Nein wählen und «Aktiv setzen». Der Gruppenchat in Beekeeper mit den Leistungsverzeichnissen in allen Sprachen wird dabei automatisch erstellt, danach steht der Kunde unter «Gewonnen».' : 'Die Offerte steht in der Offertplattform auf «Gewonnen». Bitte dort Reinigungsstart und Einführung festlegen, damit Stellenportal und Gruppenchat starten.'}${kOk ? '' : '\n\nAchtung: Die Bestätigung an den Kunden konnte nicht gesendet werden. Bitte die angehängte Auftragserteilung manuell zustellen.'}\n\nFreundliche Grüsse`;
       try { await sendMail({ to: intern, subject: isHotel(s) ? `Auftrag gewonnen: Offerte ${nr} · ${s.firma || ''}` : `Auftragserteilung erhalten: Offerte ${nr} · ${s.firma || ''}`, text: iText, kind: 'annahme-intern', objectId: s.objId, attachments: att, lang: 'de', nocopy: true, from: isHotel(s) ? HOTEL_FROM : undefined }); } catch (e) {}
       try { const P = require('./_push'); await P.notify(isHotel(s) ? 'ho' : 'uh', { title: 'Auftragserteilung erhalten', body: `${s.firma || 'Kunde'} · Offerte ${nr}${isHotel(s) ? ' · Hotelservice' : ' · Unterhaltsreinigung'}`, url: '/', tag: 'auftrag-' + nr }); } catch (e) {}
-      return res.status(200).json({ ok: true, slotTxt: sTxt, ref, vbTxt: vbT, name: name + (funktion ? ', ' + funktion : '') });
+      return res.status(200).json({ ok: true, slotTxt: sTxt, ref, vbTxt: vbT, name: name + (funktion ? ', ' + funktion : '') + (s2 ? (en ? ' and ' : ' und ') + s2.name + (s2.funktion ? ', ' + s2.funktion : '') : '') });
     }
     res.status(400).json({ error: 'Aktion unbekannt' });
   } catch (e) { res.status(502).json({ error: (lg(s) === 'en' ? 'The calendar could not be reached. Please try again in a moment. ' : 'Der Kalender ist gerade nicht erreichbar. Bitte in einem Moment nochmals versuchen. ') + '(' + String(e.message || e).slice(0, 120) + ')' }); }
@@ -300,7 +316,7 @@ async function priv(b, res) {
     await putJson('ann-' + nr, s);
     return res.status(200).json({ ok: true, url: urlOf(nr), done: !!(await getJson('ann-res-' + nr)) });
   }
-  if (b.an === 'res') { const nr = O.safeNr(b.nr); const r = nr && await getJson('ann-res-' + nr); if (r) delete r.sig; return res.status(200).json({ res: r || null, url: nr ? urlOf(nr) : null }); }
+  if (b.an === 'res') { const nr = O.safeNr(b.nr); const r = nr && await getJson('ann-res-' + nr); if (r) { delete r.sig; if (r.sig2) r.sig2 = { name: r.sig2.name, funktion: r.sig2.funktion }; } return res.status(200).json({ res: r || null, url: nr ? urlOf(nr) : null }); }
   res.status(400).json({ error: 'Aktion unbekannt' });
 }
 
@@ -352,7 +368,7 @@ h2{margin:0;font-size:19px;font-weight:600;color:var(--ink);letter-spacing:0}.le
 .sigok{font-size:12px;color:var(--mute);margin-top:8px}.pad{position:relative;border:1px solid var(--line2);border-radius:8px;background:#FCFEFE;height:160px;touch-action:none}
 .pad canvas{position:relative;z-index:1;width:100%;height:100%;display:block;cursor:crosshair}.pad .bl{position:absolute;left:24px;right:24px;bottom:40px;border-top:1px solid #C9D9DC}
 .pad .bx{position:absolute;left:24px;bottom:46px;color:#9fb5b9;font-size:14px}.pad .ph{position:absolute;left:0;right:0;bottom:14px;text-align:center;color:#9a9a9a;font-size:12px}.pad .ph[hidden]{display:none}
-.lnk{background:none;border:0;color:var(--bd);font:inherit;font-size:13px;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}
+.s2w #s2{margin-top:14px;padding-top:16px;border-top:1px solid var(--line2)}.lnk{background:none;border:0;color:var(--bd);font:inherit;font-size:13px;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}
 .chk{display:flex;gap:10px;align-items:flex-start;margin-top:20px;font-size:14px}.chk input{margin-top:2px;width:18px;height:18px;accent-color:var(--bd);flex:none}.chk a{color:var(--bd)}
 .go{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:20px;border:0;border-radius:8px;background:var(--bd);color:#fff;font:inherit;font-weight:600;font-size:16px;padding:15px;cursor:pointer;transition:background .15s,transform .1s}
 .go:hover{background:var(--bdd)}.go:active{transform:scale(.99)}.go:disabled{opacity:.6;cursor:default}
@@ -409,7 +425,7 @@ async function page(req, res) {
     kick: 'Kick-off meeting', kickH: 'Choose a date for the kick-off meeting', kickL: `${c.dauer} minutes on site with our ${rolleEn} ${c.calName}. We go through the cleaning plan, access and contacts together.`,
     src: `Availability in real time from the calendar of ${c.calName}`, loading: 'Loading available times …', none: 'No times', prevW: 'Previous week', nextW: 'Next week', onsite: `On site with ${c.calName}, ${rolleEn}`,
     ordH: 'Place the order', ordL: `With your signature you award Clean Service Scaramuzzo AG the contract in accordance with offer ${nr}.`,
-    name: 'First and last name', fn: 'Position', fnPick: 'Please select', fnOther: 'Other position', fnOtherPh: 'Please enter your position', eFn: 'Please select your position.', fnList: ['Managing Director', 'Owner', 'Member of the Executive Board', 'Board of Directors', 'Head of Facility Management', 'Head of Administration', 'Office Management', 'Practice Management', 'Property Management', 'Procurement'], mail: 'E-mail for confirmation and calendar invitation', sig: 'Signature', sigPh: 'Sign with your mouse or finger', clr: 'Clear', mTyp: 'Type signature', mDraw: 'Draw by hand', typPh: 'Type your first and last name', phTyp: 'Your signature appears here', sigNote: 'Your signature is stored with date, time and reference in the order confirmation.',
+    s2Add: 'Add a second signature', s2H: 'Second signature', s2L: 'Are two people signing together, for example with joint signatory powers? The second person signs right here on the same screen.', s2Rm: 'Remove second signature', eName2: 'Please enter the first and last name of the second signatory.', eFn2: 'Please select the position of the second signatory.', eSig2: 'The second signature is missing.', name: 'First and last name', fn: 'Position', fnPick: 'Please select', fnOther: 'Other position', fnOtherPh: 'Please enter your position', eFn: 'Please select your position.', fnList: ['Managing Director', 'Owner', 'Member of the Executive Board', 'Board of Directors', 'Head of Facility Management', 'Head of Administration', 'Office Management', 'Practice Management', 'Property Management', 'Procurement'], mail: 'E-mail for confirmation and calendar invitation', sig: 'Signature', sigPh: 'Sign with your mouse or finger', clr: 'Clear', mTyp: 'Type signature', mDraw: 'Draw by hand', typPh: 'Type your first and last name', phTyp: 'Your signature appears here', sigNote: 'Your signature is stored with date, time and reference in the order confirmation.',
     agb: `I have read offer ${nr} including the conditions stated therein and accept them.`, go: 'Place binding order', wait: 'Transmitting …',
     legal: 'You will immediately receive a confirmation with the signed order confirmation (PDF) and the calendar invitation by e-mail. Your details are used exclusively for processing the order.',
     yo: 'Your offer', client: 'Client', obj: 'Property', clean: 'Cleaning', scope: 'Scope', scopeV: 'as per specification', mon: 'Monthly flat rate', excl: 'excl. VAT, invoiced monthly', var: 'Price option',
@@ -420,14 +436,14 @@ async function page(req, res) {
     kick: 'Startbesprechung', kickH: 'Termin für die Startbesprechung', kickL: `${c.dauer === 60 ? '1 Stunde' : c.dauer + ' Minuten'} vor Ort mit unserem ${c.calRolle} ${c.calName}. Wir besprechen gemeinsam Reinigungsplan, Zutritt und Ansprechpersonen.`,
     src: `Verfügbarkeit in Echtzeit aus dem Kalender von ${c.calName}`, loading: 'Freie Termine werden geladen …', none: 'Keine Termine', prevW: 'Vorherige Woche', nextW: 'Nächste Woche', onsite: `Vor Ort mit ${c.calName}, ${c.calRolle}`,
     ordH: 'Auftrag erteilen', ordL: `Mit Ihrer Unterschrift erteilen Sie der Clean Service Scaramuzzo AG den Auftrag gemäss Offerte ${nr}.`,
-    name: 'Vorname und Name', fn: 'Funktion', fnPick: 'Bitte wählen', fnOther: 'Andere Funktion', fnOtherPh: 'Bitte Funktion angeben', eFn: 'Bitte wählen Sie Ihre Funktion.', fnList: ['Geschäftsführung', 'Inhaber/in', 'Mitglied der Geschäftsleitung', 'Verwaltungsrat', 'Leitung Facility Management', 'Leitung Administration', 'Office Management', 'Praxisleitung', 'Liegenschaftsverwaltung', 'Einkauf / Beschaffung'], mail: 'E-Mail für Bestätigung und Kalendereinladung', sig: 'Unterschrift', sigPh: 'Mit Maus oder Finger unterschreiben', clr: 'Zurücksetzen', mTyp: 'Unterschrift eintippen', mDraw: 'Von Hand zeichnen', typPh: 'Vor- und Nachname eintippen', phTyp: 'Hier erscheint Ihre Unterschrift', sigNote: 'Ihre Unterschrift wird mit Datum, Uhrzeit und Referenz in der Auftragserteilung festgehalten.',
+    s2Add: 'Zweite Unterschrift hinzufügen', s2H: 'Zweite Unterschrift', s2L: 'Unterschreiben zwei Personen gemeinsam, zum Beispiel bei Kollektivunterschrift zu zweien? Die zweite Person unterschreibt direkt hier am gleichen Bildschirm.', s2Rm: 'Zweite Unterschrift entfernen', eName2: 'Bitte geben Sie Vor- und Nachname der zweiten Person an.', eFn2: 'Bitte wählen Sie die Funktion der zweiten Person.', eSig2: 'Die zweite Unterschrift fehlt noch.', name: 'Vorname und Name', fn: 'Funktion', fnPick: 'Bitte wählen', fnOther: 'Andere Funktion', fnOtherPh: 'Bitte Funktion angeben', eFn: 'Bitte wählen Sie Ihre Funktion.', fnList: ['Geschäftsführung', 'Inhaber/in', 'Mitglied der Geschäftsleitung', 'Verwaltungsrat', 'Leitung Facility Management', 'Leitung Administration', 'Office Management', 'Praxisleitung', 'Liegenschaftsverwaltung', 'Einkauf / Beschaffung'], mail: 'E-Mail für Bestätigung und Kalendereinladung', sig: 'Unterschrift', sigPh: 'Mit Maus oder Finger unterschreiben', clr: 'Zurücksetzen', mTyp: 'Unterschrift eintippen', mDraw: 'Von Hand zeichnen', typPh: 'Vor- und Nachname eintippen', phTyp: 'Hier erscheint Ihre Unterschrift', sigNote: 'Ihre Unterschrift wird mit Datum, Uhrzeit und Referenz in der Auftragserteilung festgehalten.',
     agb: `Ich habe die Offerte ${nr} mit den darin aufgeführten Konditionen gelesen und akzeptiere sie.`, go: 'Auftrag verbindlich erteilen', wait: 'Wird übermittelt …',
     legal: 'Sie erhalten umgehend eine Bestätigung mit der unterzeichneten Auftragserteilung (PDF) sowie die Kalendereinladung per E-Mail. Ihre Angaben werden ausschliesslich zur Auftragsabwicklung verwendet.',
     yo: 'Ihre Offerte', client: 'Auftraggeber', obj: 'Objekt', clean: 'Reinigung', scope: 'Leistungsumfang', scopeV: 'gemäss Leistungsverzeichnis', mon: 'Monatlicher Pauschalbetrag', excl: 'exkl. MwSt., monatliche Verrechnung', var: 'Preisvariante',
     pdf: 'Offerte ansehen (PDF)', cp: 'Ihr Ansprechpartner', okH: 'Vielen Dank für Ihren Auftrag', okM: 'Ihr Auftrag wurde erfolgreich erteilt. Die Bestätigung und die Kalendereinladung sind unterwegs in Ihr Postfach.', signed: 'Unterzeichnet von', ref: 'Referenz', okPdf: 'Auftragserteilung herunterladen (PDF)',
     gone: 'Der gewählte Termin wurde soeben vergeben. Bitte wählen Sie einen anderen.', pick: 'Bitte wählen Sie einen Termin für die Startbesprechung.', pickM: 'Bitte geben Sie ein gültiges Startdatum ein (frühestens 10 Tage ab heute).', eName: 'Bitte geben Sie Vor- und Nachname an.', eMail: 'Bitte geben Sie eine gültige E-Mail-Adresse an.', eSig: 'Bitte unterschreiben Sie im Unterschriftsfeld.', eAgb: 'Bitte bestätigen Sie, dass Sie die Offerte akzeptieren.', eb: 'Offerte annehmen'
   };
-  const NC = noCal(s) || (isHotel(s) && !(await calOk(cfgOf(s).cal))), ADM = isAdm(s);
+  const NC = noCal(s) || !(await calOk(cfgOf(s).cal)), ADM = !isHotel(s) && NC;
   if (ADM) Object.assign(T, en ? { kick: 'On-site meeting', mail: 'E-mail for the confirmation', okM: 'Your order has been placed successfully. Your cleaning contract is on its way to your inbox. Our administration will contact you to arrange an on-site meeting.', okPdf: 'Download cleaning contract (PDF)', legal: 'You will receive your cleaning contract (PDF) by e-mail immediately. Your details are used solely to process the order.', sigNote: 'Your signature is recorded in the cleaning contract with date, time and reference.' }
     : { kick: 'Besprechungstermin', mail: 'E-Mail für die Bestätigung', okM: 'Ihr Auftrag wurde erfolgreich erteilt. Ihr Reinigungsvertrag ist unterwegs in Ihr Postfach. Unsere Administration meldet sich für einen Besprechungstermin vor Ort bei Ihnen.', okPdf: 'Reinigungsvertrag herunterladen (PDF)', legal: 'Sie erhalten umgehend Ihren Reinigungsvertrag (PDF) per E-Mail: die Offerte mit allen Beilagen und die unterzeichnete Vertragsseite. Ihre Angaben werden ausschliesslich zur Auftragsabwicklung verwendet.', sigNote: 'Ihre Unterschrift wird mit Datum, Uhrzeit und Referenz im Reinigungsvertrag festgehalten.' });
   if (isHotel(s) && !en) Object.assign(T, { startL: 'Geben Sie den Tag ein, an dem der ' + LS(s) + ' beginnen soll.', kickL: NC ? `Unser ${c.calRolle} ${c.calName} meldet sich nach Ihrer Auftragserteilung telefonisch, um die Startbesprechung vor Ort zu vereinbaren. Wir besprechen Abläufe, Zutritt, Wäsche und Ansprechpersonen.` : `${c.dauer === 60 ? '1 Stunde' : c.dauer + ' Minuten'} vor Ort mit unserem ${c.calRolle} ${c.calName}. Wir besprechen Abläufe, Zutritt, Wäsche und Ansprechpersonen.`, mon: 'Preise', excl: 'pro Einsatz, exkl. MwSt., monatliche Verrechnung nach Einsätzen', scopeV: 'gemäss Offerte und Leistungsverzeichnis' }, NC ? { mail: 'E-Mail für die Bestätigung', legal: 'Sie erhalten umgehend eine Bestätigung mit der unterzeichneten Auftragserteilung (PDF) per E-Mail. Ihre Angaben werden ausschliesslich zur Auftragsabwicklung verwendet.', okM: 'Ihr Auftrag wurde erfolgreich erteilt. Die Bestätigung ist unterwegs in Ihr Postfach, unser Objektleiter meldet sich für die Startbesprechung.' } : {});
@@ -458,6 +474,13 @@ async function page(req, res) {
     <div class="pad"><div class="bl"></div><span class="bx">×</span><canvas id="sg" aria-label="${T.sig}"></canvas><span class="ph" id="sgh">${T.phTyp}</span></div>
     <div id="mSty"><div class="styles" id="sty"></div></div>
     <p class="sigok">${T.sigNote}</p></div>
+    <div class="f s2w"><button class="lnk" type="button" id="s2add">+ ${T.s2Add}</button>
+    <div id="s2" hidden><div class="padh"><span class="lab" style="font-size:15px">${T.s2H}</span><button class="lnk" type="button" id="s2rm">${T.s2Rm}</button></div><p class="sigok" style="margin:0 0 12px">${T.s2L}</p>
+    <div class="fr"><div class="f" style="margin-top:0"><label for="nm2">${T.name}</label><input id="nm2" autocomplete="off"></div><div class="f" style="margin-top:0"><label for="fns2">${T.fn}</label><select id="fns2"><option value="">${T.fnPick}</option>${T.fnList.map(x => `<option>${esc(x)}</option>`).join('')}<option value="__x">${T.fnOther}</option></select><input id="fn2" autocomplete="off" placeholder="${T.fnOtherPh}" hidden style="margin-top:8px"></div></div>
+    <div class="f"><div class="padh"><span class="lab">${T.sig}</span><button class="lnk" type="button" id="sgc2">${T.clr}</button></div>
+    <div class="seg s2" role="group" aria-label="${T.s2H}"><button type="button" data-m2="typ" aria-pressed="true">${T.mTyp}</button><button type="button" data-m2="draw" aria-pressed="false">${T.mDraw}</button></div>
+    <div id="mTyp2"><input id="sgt2" class="sgt" autocomplete="off" spellcheck="false" placeholder="${T.typPh}" aria-label="${T.typPh}"></div>
+    <div class="pad"><div class="bl"></div><span class="bx">×</span><canvas id="sg2" aria-label="${T.s2H}"></canvas><span class="ph" id="sgh2">${T.phTyp}</span></div></div></div></div>
     <label class="chk"><input type="checkbox" id="agb"><span>${esc(T.agb)}</span></label>
     <button class="go" id="go" type="button">${T.go}</button><div class="err" id="e2" role="alert"></div><p class="legal">${T.legal}</p></section>`;
   const offTxt = en ? 'Online order placement is currently unavailable. Please contact us on 0844 355 355 or reply to our e-mail.' : 'Die Online-Auftragserteilung ist momentan nicht verfügbar. Bitte kontaktieren Sie uns unter 0844 355 355 oder antworten Sie auf unsere E-Mail.';
@@ -495,12 +518,12 @@ function fit(){if(!document.body.contains(cv))return;const r=W_(),k=window.devic
 fit();window.addEventListener('resize',fit);
 function styles(){const n=nmv()||(LANG==='en'?'Your name':'Ihr Name');$('#sty').innerHTML=FONTS.map((f,i)=>'<button type="button" class="sty" data-f="'+i+'" aria-pressed="'+(i===FONT)+'" style="font-family:&quot;'+f+'&quot;,cursive">'+E(n)+'</button>').join('');}
 styles();if(document.fonts){FONTS.forEach(f=>document.fonts.load('48px "'+f+'"'));document.fonts.ready.then(()=>{styles();paint();});}
-$('#sty').addEventListener('click',e=>{const b=e.target.closest('.sty');if(!b)return;FONT=+b.dataset.f;styles();paint();});
+$('#sty').addEventListener('click',e=>{const b=e.target.closest('.sty');if(!b)return;FONT=+b.dataset.f;styles();paint();if(typeof paint2==='function'&&S2)paint2();});
 const fsel=$('#fns');const fsy=()=>{fsel.classList.toggle('ph',!fsel.value);$('#fn').hidden=fsel.value!=='__x';if(fsel.value==='__x')$('#fn').focus();};fsel.addEventListener('change',fsy);fsy();
 $('#sgt').addEventListener('input',()=>{styles();if(MODE==='typ')paint();});
 const PH={typ:T.phTyp,draw:T.sigPh};
-function setMode(m){MODE=m;document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));$('#mTyp').hidden=m!=='typ';$('#mSty').hidden=m!=='typ';$('#sgh').textContent=PH[m];cv.style.cursor=m==='draw'?'crosshair':'default';paint();}
-document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+function setMode(m){MODE=m;document.querySelectorAll('.seg:not(.s2) button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));$('#mTyp').hidden=m!=='typ';$('#mSty').hidden=m!=='typ';$('#sgh').textContent=PH[m];cv.style.cursor=m==='draw'?'crosshair':'default';paint();}
+document.querySelectorAll('.seg:not(.s2) button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 const P=e=>{const r=W_();return [e.clientX-r.left,e.clientY-r.top];};
 cv.addEventListener('pointerdown',e=>{if(MODE!=='draw')return;down=true;ST.push([P(e)]);cv.setPointerCapture(e.pointerId);$('#sgh').hidden=true;e.preventDefault();});
 cv.addEventListener('pointermove',e=>{if(!down)return;ST[ST.length-1].push(P(e));pts++;paint();});
@@ -510,6 +533,29 @@ const sigReady=()=>MODE==='typ'?nmv().length>=3:pts>=8;
 function sigData(){paint();const k=cv.width/W_().width,d=cx.getImageData(0,0,cv.width,cv.height).data;let x0=cv.width,y0=cv.height,x1=-1,y1=-1;for(let y=0;y<cv.height;y+=2)for(let x=0;x<cv.width;x+=2){if(d[(y*cv.width+x)*4+3]>20){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
  if(x1<0){x0=0;y0=0;x1=cv.width-1;y1=cv.height-1;}const pad=12*k;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(cv.width,x1+pad);y1=Math.min(cv.height,y1+pad);const sw=x1-x0,sh=y1-y0,sc=Math.min(1,600/sw);
  const o=document.createElement('canvas');o.width=Math.round(sw*sc);o.height=Math.round(sh*sc);const c=o.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,o.width,o.height);c.drawImage(cv,x0,y0,sw,sh,0,0,o.width,o.height);return o.toDataURL('image/png');}
+const c2=$('#sg2'),x2=c2.getContext('2d');let S2=false,M2='typ',ST2=[],pts2=0,dn2=false;
+const n2v=()=>$('#sgt2').value.trim();const R2=()=>c2.getBoundingClientRect();
+function paint2(){const r=R2();x2.clearRect(0,0,r.width,r.height);
+ if(M2==='typ'){const n=n2v();$('#sgh2').hidden=!!n;if(!n)return;let fs=Math.min(64,r.height*.5);x2.font=fs+'px "'+FONTS[FONT]+'"';while(x2.measureText(n).width>r.width-70&&fs>20){fs-=2;x2.font=fs+'px "'+FONTS[FONT]+'"';}x2.textBaseline='alphabetic';x2.fillText(n,40,r.height-46);return;}
+ $('#sgh2').hidden=ST2.length>0;ST2.forEach(l=>{if(l.length<2){if(l.length){x2.beginPath();x2.arc(l[0][0],l[0][1],1.1,0,7);x2.fill();}return;}x2.beginPath();x2.moveTo(l[0][0],l[0][1]);for(let i=1;i<l.length-1;i++){const mx=(l[i][0]+l[i+1][0])/2,my=(l[i][1]+l[i+1][1])/2;x2.quadraticCurveTo(l[i][0],l[i][1],mx,my);}const z=l[l.length-1];x2.lineTo(z[0],z[1]);x2.stroke();});}
+function fit2(){if(!S2)return;const r=R2(),k=window.devicePixelRatio||1;c2.width=r.width*k;c2.height=r.height*k;x2.setTransform(k,0,0,k,0,0);x2.lineWidth=1.8;x2.lineCap='round';x2.lineJoin='round';x2.strokeStyle=x2.fillStyle='#1F2A44';paint2();}
+window.addEventListener('resize',fit2);
+function mode2(m){M2=m;document.querySelectorAll('.seg.s2 button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m2===m));$('#mTyp2').hidden=m!=='typ';$('#sgh2').textContent=PH[m];c2.style.cursor=m==='draw'?'crosshair':'default';paint2();}
+document.querySelectorAll('.seg.s2 button').forEach(b=>b.onclick=()=>mode2(b.dataset.m2));
+$('#sgt2').addEventListener('input',()=>{if(M2==='typ')paint2();});
+$('#nm2').addEventListener('change',()=>{if(!$('#sgt2').value){$('#sgt2').value=$('#nm2').value.trim();paint2();}});
+const P2=e=>{const r=R2();return [e.clientX-r.left,e.clientY-r.top];};
+c2.addEventListener('pointerdown',e=>{if(M2!=='draw')return;$('#e2').textContent='';dn2=true;ST2.push([P2(e)]);c2.setPointerCapture(e.pointerId);$('#sgh2').hidden=true;e.preventDefault();});
+c2.addEventListener('pointermove',e=>{if(!dn2)return;ST2[ST2.length-1].push(P2(e));pts2++;paint2();});
+['pointerup','pointercancel'].forEach(t=>c2.addEventListener(t,()=>{dn2=false;}));
+$('#sgc2').onclick=()=>{ST2=[];pts2=0;$('#sgt2').value='';paint2();};
+const f2s=$('#fns2');f2s.addEventListener('change',()=>{$('#fn2').hidden=f2s.value!=='__x';if(f2s.value==='__x')$('#fn2').focus();});
+$('#s2add').onclick=()=>{S2=true;$('#s2').hidden=false;$('#s2add').hidden=true;fit2();$('#nm2').focus();};
+$('#s2rm').onclick=()=>{S2=false;$('#s2').hidden=true;$('#s2add').hidden=false;};
+const sig2Ready=()=>M2==='typ'?n2v().length>=3:pts2>=8;
+function sigData2(){paint2();const k=c2.width/R2().width,d=x2.getImageData(0,0,c2.width,c2.height).data;let a0=c2.width,b0=c2.height,a1=-1,b1=-1;for(let y=0;y<c2.height;y+=2)for(let x=0;x<c2.width;x+=2){if(d[(y*c2.width+x)*4+3]>20){if(x<a0)a0=x;if(x>a1)a1=x;if(y<b0)b0=y;if(y>b1)b1=y;}}
+ if(a1<0){a0=0;b0=0;a1=c2.width-1;b1=c2.height-1;}const pad=12*k;a0=Math.max(0,a0-pad);b0=Math.max(0,b0-pad);a1=Math.min(c2.width,a1+pad);b1=Math.min(c2.height,b1+pad);const sw=a1-a0,sh=b1-b0,sc=Math.min(1,600/sw);
+ const o=document.createElement('canvas');o.width=Math.round(sw*sc);o.height=Math.round(sh*sc);const c=o.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,o.width,o.height);c.drawImage(c2,a0,b0,sw,sh,0,0,o.width,o.height);return o.toDataURL('image/png');}
 const bad=(id,msg,el)=>{$(id).textContent=msg;(el||$(id)).scrollIntoView({behavior:'smooth',block:'center'});};
 $('#go').onclick=async()=>{if(busy)return;['#e0','#e1','#e2'].forEach(x=>{const el=$(x);if(el)el.textContent='';});
  const vb={value:($('#vbd')&&$('#vbd').value)||''};if(!/^\\d{4}-\\d\\d-\\d\\d$/.test(vb.value)||vb.value<$('#vbd').min||vb.value>$('#vbd').max)return bad('#e0',T.pickM,$('#vbd'));
@@ -519,9 +565,13 @@ $('#go').onclick=async()=>{if(busy)return;['#e0','#e1','#e2'].forEach(x=>{const 
  if(!fn){(fs_==='__x'?$('#fn'):$('#fns')).focus();return void($('#e2').textContent=T.eFn);}
  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(em)){$('#em').focus();return void($('#e2').textContent=T.eMail);}
  if(!sigReady())return void($('#e2').textContent=T.eSig);
+ let sg2=null;if(S2){const q=$('#fns2').value,n2=$('#nm2').value.trim(),f2=q==='__x'?$('#fn2').value.trim():q;
+  if(n2.length<3){$('#nm2').focus();return void($('#e2').textContent=T.eName2);}
+  if(!f2){(q==='__x'?$('#fn2'):$('#fns2')).focus();return void($('#e2').textContent=T.eFn2);}
+  if(!sig2Ready())return void($('#e2').textContent=T.eSig2);sg2={name:n2,funktion:f2,sig:sigData2(),sigArt:M2};}
  if(!$('#agb').checked)return void($('#e2').textContent=T.eAgb);
  const v=document.querySelector('input[name=v]:checked');busy=true;const g=$('#go');g.disabled=true;g.textContent=T.wait;
- const r=await api({an:'book',vb:vb.value,d:SEL?SEL.d:'',t:SEL?SEL.t:'',name,funktion:fn,email:em,sig:sigData(),sigArt:MODE,agb:true,v:v?+v.value:undefined});
+ const r=await api({an:'book',vb:vb.value,d:SEL?SEL.d:'',t:SEL?SEL.t:'',name,funktion:fn,email:em,sig:sigData(),sigArt:MODE,agb:true,v:v?+v.value:undefined,sig2:sg2||undefined});
  busy=false;g.disabled=false;g.textContent=T.go;
  if(!r.ok){$('#e2').textContent=r.j.error||'Fehler';if(r.j.taken){SEL=null;load();bad('#e1',T.gone,$('#grid'));}if(r.status===409&&!r.j.taken)setTimeout(()=>location.reload(),1500);return;}
  const x=r.j;$('#main').innerHTML='<div class="done"><div class="ic">'+ICO.chk+'</div><h2>'+T.okH+'</h2><p>'+T.okM+'</p><dl><div class="r"><dt>'+T.start+'</dt><dd>'+E(x.vbTxt)+'</dd></div><div class="r"><dt>'+T.kick+'</dt><dd>'+E(x.slotTxt)+'</dd></div><div class="r"><dt>'+T.signed+'</dt><dd>'+E(x.name)+'</dd></div><div class="r"><dt>'+T.ref+'</dt><dd>'+E(x.ref)+'</dd></div></dl><a class="btn2" href="'+BASE+'/auftrag" target="_blank" rel="noopener">'+ICO.dl+T.okPdf+'</a></div>';

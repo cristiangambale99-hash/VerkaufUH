@@ -442,7 +442,7 @@ body.rdrag{-webkit-user-select:none;user-select:none;cursor:grabbing}body.rdrag 
 .panel-b p.small+.rlrow{margin-top:14px}.rhytabs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}.rhytab{border:1px solid var(--cs-line-strong,#b9d3d6);background:#fff;border-radius:999px;padding:7px 12px;font-size:14px;cursor:pointer}.rhytab[aria-selected=true]{background:var(--cs-teal,#1b8285);color:#fff;border-color:var(--cs-teal,#1b8285)}.rlgr input.ed{border-color:var(--cs-teal,#1b8285);background:#e8f5f5}.rlrow input.ed{border-color:var(--cs-teal,#1b8285);background:#e8f5f5}.slrow .frow{align-items:start}.sxrow textarea{min-height:0;resize:none;width:100%;line-height:1.35}.slstd{display:block;margin-top:4px}.slchg{color:var(--cs-teal,#1b8285)}.lnk{background:none;border:0;padding:0;color:var(--cs-teal,#1b8285);font:inherit;text-decoration:underline;cursor:pointer}.slrow{border-top:1px solid var(--cs-line,#d6e6e9);padding-top:10px;margin-top:10px}.slrow:first-of-type{border-top:0;margin-top:0;padding-top:0}.sltot{background:var(--cs-ice,#eaf5f6);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px}.sltot b{color:var(--cs-teal,#1b8285);font-size:16px}.rlbox{border-top:1px solid var(--cs-line,#d6e6e9);margin:10px 0;padding-top:10px}.rlrow{display:grid;grid-template-columns:minmax(0,1fr) auto 90px;gap:8px;align-items:center;margin-bottom:6px}.rlrow label{font-size:13px}.rlrow input{padding:7px 9px;text-align:right}.bodenx{border:1.5px dashed var(--cs-teal,#1b8285);border-radius:12px;padding:10px;margin-top:8px;background:var(--cs-ice,#eaf5f6)}
 
 .avsteps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px;max-width:880px}.avsteps>*{display:flex;flex-direction:column;gap:1px;text-align:left;border:1px solid var(--cs-line);border-radius:10px;padding:9px 12px;background:#fff;font:inherit;color:var(--cs-fg-2);min-height:44px}.avsteps button{cursor:pointer}.avsteps b{color:var(--cs-fg);font-size:14px}.avsteps span{font-size:12px}.avsteps .on{border-color:var(--cs-brand-text);background:var(--cs-aqua-bg)}.avsteps .ok b::before{content:'✓ ';color:var(--cs-brand-text)}
-.avch{margin:0 0 10px}.avch b{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--cs-brand-text)}.avch ul{margin:4px 0 0;padding-left:18px}.avch li{margin:2px 0}.avch.del b{color:#9a3a48}.avgone .rrow{background:#fdf3f4;border-color:#f0cdd3}
+.avch{margin:0 0 10px}.avch b{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--cs-brand-text)}.avch ul{margin:4px 0 0;padding-left:18px}.avch li{margin:2px 0}.avch .avx{border:1px solid var(--cs-line);background:#fff;color:#9a3a48;border-radius:6px;width:24px;height:24px;line-height:20px;font-size:16px;cursor:pointer;margin-left:6px;vertical-align:middle;padding:0}.avch .avx:hover{background:#fdf3f4;border-color:#f0cdd3}.avch.del b{color:#9a3a48}.avgone .rrow{background:#fdf3f4;border-color:#f0cdd3}
 @media(max-width:640px){.avsteps{grid-template-columns:1fr}}
 </style>
 
@@ -1265,6 +1265,12 @@ const ANN_SHOWN = new Set();
 const annCfg = () => { const st = S.settings, n = (k, d) => { const v = parseInt(st[k], 10); return Number.isFinite(v) && v >= 0 ? v : d; }, t = (k, d) => /^\d{1,2}:\d\d$/.test(String(st[k] || '').trim()) ? String(st[k]).trim().padStart(5, '0') : d;
   return { cal: String(st.annCal || '').trim() || 's.silva@clean-service.ch', calName: String(st.annCalName || '').trim() || 'Sergio Da Silva', calRolle: String(st.annCalRolle || '').trim() || 'Objektleiter', cc: st.annCc != null ? String(st.annCc).trim() : 'unterhalt@clean-service.ch',
     dauer: n('annDauer', 60) || 60, von: t('annVon', '08:00'), bis: t('annBis', '17:00'), vorlauf: n('annVorlauf', 2), puffer: n('annPuffer', 30), wochen: n('annWochen', 8) || 8, kick: annKick() }; };
+/* Objektleitung pro Offerte: Der Verkäufer wählt, wer das Objekt bei einer Auftragserteilung übernimmt. Die Person steht mit Bild in der Offerte,
+   ihr Kalender ist bei der Online-Auftragserteilung verknüpft und das Startgespräch im Besprechungstool geht an sie. */
+const OL_TEAM = [['Sergio Da Silva', 's.silva@clean-service.ch'], ['Diogo Pereira', 'd.pereira@clean-service.ch']];
+const olOf = o => OL_TEAM.find(x => x[0] === String((o && o.objektleiter) || '').trim()) || null;
+const olMissing = o => !!(o && !(o.richt && typeof o.richt === 'object') && !String(o.objektleiter || '').trim());
+const OL_MSG = 'Bitte zuerst die Objektleitung wählen (Sergio Da Silva oder Diogo Pereira): Besichtigung öffnen, Abschnitt «Team auf der Offerte».';
 const annKick = () => S.settings.annTermin === 'ja';   /* Startbesprechung online buchen lassen (Standard: aus, die Administration meldet sich) */
 const annOn = () => BE_ON && S.settings.annAus !== 'ja' && (!annKick() || ANN.cal);
 async function annStatus() {
@@ -1281,7 +1287,7 @@ function annSnap(o) {
   const vl = varList(o);
   return { rev: (o.rev || 0), objId: o.id, lang: L, firma: cu.firma || '', objekt: o.name || '', adresse: o.adresse || '', kontakt: cu.kontakt || '', email: cu.email || '', tel: cu.tel || '', gruss: salutation(cu, L),
     monthly: Math.round(c.monthly * 100) / 100, vars: vl.length > 1 ? vl.map(v => ({ n: v.n, m: Math.round(v.m * 100) / 100, rec: !!v.rec })) : [],
-    reinigung1: r1, reinigung2: r2, reinigung: [r2, r1].filter(Boolean).join(' · '), start: o.start && o.start.datum ? fmtDay(o.start.datum) : '', verkaeufer: o.verkaeufer || '', kp: (() => { const v = sellerOf(o); return { name: v.name || '', rolle: v.rolle || '', kontakt: v.kontakt || '' }; })(), cfg: annCfg() };
+    reinigung1: r1, reinigung2: r2, reinigung: [r2, r1].filter(Boolean).join(' · '), start: o.start && o.start.datum ? fmtDay(o.start.datum) : '', verkaeufer: o.verkaeufer || '', kp: (() => { const v = sellerOf(o); return { name: v.name || '', rolle: v.rolle || '', kontakt: v.kontakt || '' }; })(), cfg: (() => { const c = annCfg(), p = olOf(o); return p ? Object.assign(c, { cal: p[1], calName: p[0] }) : c; })() };
 }
 async function annPut(o) {
   const r = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ an: 'put', nr: o.nr, snap: annSnap(o) }) });
@@ -1348,7 +1354,7 @@ function annApply() {
     o.annahme = Object.assign({}, a, { seen: false });
     if (o.status !== 'gewonnen') { o.status = 'gewonnen'; o.revOpen = false; o.aktiv = false; o.aktivAb = a.vb ? (a.vb.length === 7 ? a.vb + '-01' : a.vb) : ''; logO(o, 'Auftragserteilung erhalten, Nachfassung beendet'); }
     if (o.aktiv === undefined) { o.aktiv = false; o.aktivAb = a.vb ? (a.vb.length === 7 ? a.vb + '-01' : a.vb) : ''; }
-    logO(o, `Reinigungsvertrag online unterzeichnet von ${a.name}${a.funktion ? ' (' + a.funktion + ')' : ''}${a.vbTxt ? ', Vertragsbeginn ' + a.vbTxt : ''}${a.d ? ', Startbesprechung ' + a.slotTxt + ' mit ' + (a.calName || 'Objektleiter') : ''}`); ch = true; repErteilung(o); });
+    logO(o, `Reinigungsvertrag online unterzeichnet von ${a.name}${a.funktion ? ' (' + a.funktion + ')' : ''}${a.sig2 ? ' und ' + a.sig2.name + (a.sig2.funktion ? ' (' + a.sig2.funktion + ')' : '') : ''}${a.vbTxt ? ', Vertragsbeginn ' + a.vbTxt : ''}${a.d ? ', Startbesprechung ' + a.slotTxt + ' mit ' + (a.calName || 'Objektleiter') : ''}`); ch = true; repErteilung(o); });
   if (ch) save();
   const o = S.objects.find(x => x.annahme && !x.annahme.seen && !ANN_SHOWN.has(x.id));
   if (o && !document.getElementById('startDlg') && !document.getElementById('annDlg')) {
@@ -1390,7 +1396,7 @@ function openHandDlg(o) {
 }
 function annBoxHtml(o) {
   const a = o.annahme;
-  if (a) return `<div class="sec-t">Online-Auftragserteilung</div><div style="background:#e8f6f0;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:6px">Angenommen am ${esc(a.atTxt || '')} von <b>${esc(a.name)}</b>${a.funktion ? ', ' + esc(a.funktion) : ''}${a.vbTxt ? '<br>Vertragsbeginn: <b>per ' + esc(a.vbTxt) + '</b>' : ''}<br>Startbesprechung: <b>${esc(a.slotTxt || '')}</b> · ${esc(a.calName || '')}${a.variante ? '<br>Variante: ' + esc(a.variante) : ''}${a.pdf ? `<br><a href="${esc(a.pdf)}" target="_blank" rel="noopener" style="color:#0e7c80">Auftragserteilung (PDF)</a>` : ''}${!(o.start && o.start.datum) ? `<div style="margin-top:8px"><button type="button" class="btn btn-p btn-sm" data-act="annStart" data-id="${o.id}">Reinigungsstart einrichten</button></div>` : ''}${annHandCan(o) ? `<div style="margin-top:8px"><button type="button" class="btn btn-s btn-sm" data-act="annHandOpen" data-id="${o.id}">${ico('i-cal', 16)}Startbesprechung übergeben</button></div>` : ''}</div>`;
+  if (a) return `<div class="sec-t">Online-Auftragserteilung</div><div style="background:#e8f6f0;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:6px">Angenommen am ${esc(a.atTxt || '')} von <b>${esc(a.name)}</b>${a.funktion ? ', ' + esc(a.funktion) : ''}${a.sig2 ? ' und <b>' + esc(a.sig2.name) + '</b>' + (a.sig2.funktion ? ', ' + esc(a.sig2.funktion) : '') : ''}${a.vbTxt ? '<br>Vertragsbeginn: <b>per ' + esc(a.vbTxt) + '</b>' : ''}<br>Startbesprechung: <b>${esc(a.slotTxt || '')}</b> · ${esc(a.calName || '')}${a.variante ? '<br>Variante: ' + esc(a.variante) : ''}${a.pdf ? `<br><a href="${esc(a.pdf)}" target="_blank" rel="noopener" style="color:#0e7c80">Auftragserteilung (PDF)</a>` : ''}${!(o.start && o.start.datum) ? `<div style="margin-top:8px"><button type="button" class="btn btn-p btn-sm" data-act="annStart" data-id="${o.id}">Reinigungsstart einrichten</button></div>` : ''}${annHandCan(o) ? `<div style="margin-top:8px"><button type="button" class="btn btn-s btn-sm" data-act="annHandOpen" data-id="${o.id}">${ico('i-cal', 16)}Startbesprechung übergeben</button></div>` : ''}</div>`;
   if (o.annUrl && o.status === 'versendet') return `<div class="sec-t">Online-Auftragserteilung</div><p class="small muted" style="margin:0 0 6px">Der Kunde hat in der Mail den Knopf «Offerte annehmen». <a href="${esc(o.annUrl)}" target="_blank" rel="noopener" style="color:#0e7c80">Seite des Kunden ansehen</a></p>`;
   return '';
 }
@@ -2507,7 +2513,7 @@ function renderBes() {
         <div class="field"><label for="bSpez">Spezielle Vereinbarungen (erscheinen in der Offerte auf der Seite «Konditionen» unter den AGB)</label><textarea id="bSpez" data-o="spezielles" rows="5" placeholder="z. B. Kundenschutz, Probezeit, Sonderkündigungsrecht. Eine Zeile pro Absatz." ${dis}>${esc(o.spezielles || '')}</textarea></div>
         <div class="sec-t" style="margin-top:6px">Team auf der Offerte («Feste Gesichter»)</div>
         <datalist id="dlTeamPl">${[...new Set(['Sergio Da Silva', 'Domingos Alves', 'Diogo Pereira', 'Natan Scaramuzzo', ...teamList().map(x => x.name)])].map(n => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="dlTeamSb">${['Sebastian Hidegh', 'Fiorella Scalone', 'Tayron Moreno', 'Lee-Ann Braun'].map(n => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="dlTeamGf">${['Mirco Scaramuzzo', 'Natan Scaramuzzo'].map(n => `<option value="${esc(n)}">`).join('')}</datalist>
-        <div class="frow">${fieldHtml('bPl','Objektleiter / Projektleiter',o.objektleiter || '',`data-o="objektleiter" list="dlTeamPl" placeholder="Standard: ${esc(annCfg().calName)}" ${dis}`)}${fieldHtml('bPlX','Zusatzangabe (optional)',o.objektleiterX || '',`data-o="objektleiterX" placeholder="z. B. 12 Jahre Erfahrung · DE, EN" ${dis}`)}</div>
+        <div class="frow"><div class="field"><label for="bPl">Objektleitung bei Auftragserteilung <span class="req">*</span></label><select id="bPl" data-o="objektleiter" ${dis}><option value="" ${o.objektleiter ? '' : 'selected'}>Bitte wählen</option>${OL_TEAM.map(x => `<option value="${esc(x[0])}" ${o.objektleiter === x[0] ? 'selected' : ''}>${esc(x[0])}</option>`).join('')}${o.objektleiter && !olOf(o) ? `<option value="${esc(o.objektleiter)}" selected>${esc(o.objektleiter)}</option>` : ''}</select><span class="small muted">Erscheint mit Bild in der Offerte. Bei der Online-Auftragserteilung ist der Kalender dieser Person verknüpft, und das Startgespräch im Besprechungstool geht an sie.</span></div>${fieldHtml('bPlX','Zusatzangabe (optional)',o.objektleiterX || '',`data-o="objektleiterX" placeholder="z. B. 12 Jahre Erfahrung · DE, EN" ${dis}`)}</div>
         <div class="frow">${fieldHtml('bSb','Sachbearbeiter Innendienst',o.sachbearbeiter || '',`data-o="sachbearbeiter" list="dlTeamSb" placeholder="Standard: Sebastian Hidegh" ${dis}`)}${fieldHtml('bSbX','Zusatzangabe (optional)',o.sachbearbeiterX || '',`data-o="sachbearbeiterX" placeholder="z. B. 3 Jahre Erfahrung · DE, EN, ES" ${dis}`)}</div>
         <div class="frow">${fieldHtml('bGf','Geschäftsführung / Gesamtverantwortung',o.gf || '',`data-o="gf" list="dlTeamGf" placeholder="Standard: Mirco Scaramuzzo" ${dis}`)}${fieldHtml('bGfX','Zusatzangabe (optional)',o.gfX || '',`data-o="gfX" placeholder="Standard: Offerte, Vertrag und Eskalation" ${dis}`)}</div>
         <p class="hint" style="margin-top:-4px">Diese Personen erscheinen auf der Offerte unter «Ihr Team». Leere Felder verwenden die Standardbesetzung.</p>
@@ -3857,21 +3863,23 @@ const AV_TX = {
   pt: { head: d => 'Alteração a partir de ' + d, add: 'Novo', del: 'Deixa de ser feito', chg: 'Alterado', newRoom: 'sala nova', whole: 'sala completa', clean: 'Limpeza', boden: 'Pavimento', name: 'antes', more: n => `e mais ${n} pontos`, foot: 'Detalhes no plano de serviços em anexo.' }
 };
 /* Änderungen als Zeilen [Räume, Text] je Abschnitt; gleiche Änderung in mehreren Räumen wird zusammengefasst */
-function avChgRows(o, lang = 'de', df) {
+function avChgRows(o, lang = 'de', df, refs) {
   df = df || avDiff(o); if (!df) return { add: [], del: [], chg: [] };
   const T = AV_TX[lang] || AV_TX.de, rn = r => (r.bez || 'Raum') + (r.nr ? ' ' + r.nr : '') + (r.floor ? ' (' + TR.floor(lang, r.floor) + ')' : '');
   const dl = c => DISPO_BY[c] ? TR.dispo(lang, DISPO_BY[c]) : c, tn = it => it.id && TASKS[it.id] && TASKS[it.id].name === it.name ? TR.task(lang, TASKS[it.id]) : it.name, bo = b => b ? TR.boden(lang, b) : '–';
-  const acc = { add: new Map(), del: new Map(), chg: new Map() }, put = (sec, txt, room) => { const m = acc[sec]; if (!m.has(txt)) m.set(txt, []); m.get(txt).push(room); };
-  df.add.forEach(r => put('add', `${T.newRoom}, ${bo(r.boden)}, ${dl(r.dispo)}`, rn(r)));
-  df.del.forEach(r => put('del', T.whole, rn(r)));
-  df.chg.forEach(c => c.items.forEach(it => {
-    if (it.k === 'add') put('add', `${tn(it)} (${dl(it.code)})`, rn(c));
-    else if (it.k === 'del') put('del', tn(it), rn(c));
-    else if (it.k === 'code') put('chg', `${tn(it)}: ${dl(it.from)} → ${dl(it.code)}`, rn(c));
-    else if (it.k === 'dispo') put('chg', `${T.clean}: ${dl(it.from)} → ${dl(it.to)}`, rn(c));
-    else if (it.k === 'boden') put('chg', `${T.boden}: ${bo(it.from)} → ${bo(it.to)}`, rn(c));
-    else if (it.k === 'name') put('chg', `${T.name}: ${it.from}`, rn(c));
+  /* rf: Herkunft jeder Zeile (Raum und Einzeländerung), damit eine Zeile im Schritt «Vertrag und Versand» rückgängig gemacht werden kann */
+  const acc = { add: new Map(), del: new Map(), chg: new Map() }, rf = { add: new Map(), del: new Map(), chg: new Map() }, put = (sec, txt, room, ref) => { const m = acc[sec]; if (!m.has(txt)) { m.set(txt, []); rf[sec].set(txt, []); } m.get(txt).push(room); rf[sec].get(txt).push(ref); };
+  df.add.forEach(r => put('add', `${T.newRoom}, ${bo(r.boden)}, ${dl(r.dispo)}`, rn(r), { rid: r.id, k: 'roomAdd' }));
+  df.del.forEach(r => put('del', T.whole, rn(r), { rid: r.id, k: 'roomDel' }));
+  df.chg.forEach(c => c.items.forEach(it => { const ref = { rid: c.id, it };
+    if (it.k === 'add') put('add', `${tn(it)} (${dl(it.code)})`, rn(c), ref);
+    else if (it.k === 'del') put('del', tn(it), rn(c), ref);
+    else if (it.k === 'code') put('chg', `${tn(it)}: ${dl(it.from)} → ${dl(it.code)}`, rn(c), ref);
+    else if (it.k === 'dispo') put('chg', `${T.clean}: ${dl(it.from)} → ${dl(it.to)}`, rn(c), ref);
+    else if (it.k === 'boden') put('chg', `${T.boden}: ${bo(it.from)} → ${bo(it.to)}`, rn(c), ref);
+    else if (it.k === 'name') put('chg', `${T.name}: ${it.from}`, rn(c), ref);
   }));
+  if (refs) ['add', 'del', 'chg'].forEach(k => { refs[k] = [...rf[k].values()]; });
   const out = {}; ['add', 'del', 'chg'].forEach(k => { out[k] = [...acc[k].entries()].map(([txt, rooms]) => [rooms.join(', '), txt]); });
   return out;
 }
@@ -3927,6 +3935,40 @@ function renderAvv() {
     : emptyState(allAv.length ? 'Kein Anpassungsvertrag in dieser Stufe.' : 'Noch kein Anpassungsvertrag. Mit «Neuer Anpassungsvertrag» das bestehende Leistungsverzeichnis als PDF einlesen.')}</div></div>`;
   hydrateIcons(el);
 }
+/* Eine Änderung zurücknehmen: Der Raum erhält für genau diesen Punkt wieder den Stand aus dem eingelesenen Leistungsverzeichnis */
+function avUndoRef(o, ref) {
+  const b = (o.av.snap || []).find(x => x.id === ref.rid), r = o.rooms.find(x => x.id === ref.rid), it = ref.it;
+  if (ref.k === 'roomAdd') { if (!r) return 0; o.rooms = o.rooms.filter(x => x.id !== ref.rid); return 1; }
+  if (ref.k === 'roomDel') { if (!b || r) return 0; avHeal(o); const c = JSON.parse(JSON.stringify(b)); delete c.ts; delete c.gn; c.photos = c.photos || [];
+    if (c.gruppe && !GROUP[c.gruppe]) avTasksFromSnap(c, b); if (c.geb && !(o.geb || []).some(g => g.id === c.geb)) { if (o.geb && o.geb[0]) c.geb = o.geb[0].id; else delete c.geb; } o.rooms.push(c); return 1; }
+  if (!r || !b || !it) return 0;
+  if (it.k === 'name') { r.bez = b.bez; r.nr = b.nr || ''; return 1; }
+  if (it.k === 'boden') { r.boden = b.boden; r.bodenT = b.bodenT || null; return 1; }
+  if (it.k === 'dispo') { r.dispo = b.dispo; return 1; }
+  const m = { ...roomMap(r) }, rawOf = c => c !== 'B' && c === b.dispo ? 'R' : c;
+  if (it.k === 'add') delete m[it.id];
+  else { const t0 = b.ts.find(t => t[0] && t[0] === it.id) || b.ts.find(t => avStem(t[1]) === avStem(it.name));
+    if (!TASKS[it.id]) { r.xt = (r.xt || []).filter(x => x.id !== it.id).concat([{ id: it.id, n: t0 ? t0[1] : it.name, c: t0 ? t0[3] : XCAT }]); regX(r); }
+    m[it.id] = rawOf(it.k === 'code' ? it.from : it.code); }
+  r.custom = m; return 1;
+}
+/* Leistungen eines Raums direkt aus dem festgehaltenen Stand aufbauen (falls die eingelesene Reinigungsgruppe nicht mehr vorhanden ist) */
+function avTasksFromSnap(r, b) {
+  const m = {}, xt = []; b.ts.forEach(t => { if (!t[0]) return; if (!TASKS[t[0]]) xt.push({ id: t[0], n: t[1], c: t[3] }); m[t[0]] = t[2] !== 'B' && t[2] === b.dispo ? 'R' : t[2]; });
+  r.custom = m; r.xt = xt.length ? xt : (b.xt || null); r.tn = b.tn || null; regX(r);
+}
+/* Alle Räume: Reinigungsgruppe und Leistungen wieder 1:1 wie im eingelesenen Leistungsverzeichnis. Rhythmus, Bezeichnung, Fläche, Bodenbelag sowie neue und entfernte Räume bleiben. */
+function avResetTasks(o) {
+  avHeal(o); let n = 0; const keep = (o.av.groups || []).slice();
+  (o.av.snap || []).forEach(b => { const r = o.rooms.find(x => x.id === b.id); if (!r) return; const before = JSON.stringify([r.gruppe, r.custom, r.tn, r.xt]);
+    if (b.gruppe && GROUP[b.gruppe]) { r.gruppe = b.gruppe; r.custom = b.custom ? JSON.parse(JSON.stringify(b.custom)) : null; r.tn = b.tn ? JSON.parse(JSON.stringify(b.tn)) : null; r.xt = b.xt ? JSON.parse(JSON.stringify(b.xt)) : null; regX(r); }
+    else avTasksFromSnap(r, b);
+    if (b.dispo !== r.dispo) dispoFollow(o, r, b.dispo, r.dispo);
+    if (JSON.stringify([r.gruppe, r.custom, r.tn, r.xt]) !== before) n++; });
+  const now = avGroupsOf(o), have = new Set(now.map(g => g.code)); o.av.groups = now.concat(keep.filter(g => g && g.code && !have.has(g.code)));
+  return n;
+}
+function avListX(t, arr, sec, cls, can) { return arr.length ? `<div class="avch ${cls}"><b>${t}</b><ul>${arr.map((x, i) => `<li>${esc(x)}${can ? ` <button type="button" class="avx" data-act="avUndo" data-sec="${sec}" data-i="${i}" title="Änderung rückgängig machen" aria-label="Änderung rückgängig machen: ${esc(x)}">×</button>` : ''}</li>`).join('')}</ul></div>` : ''; }
 function avListHtml(t, arr, cls = '') { return arr.length ? `<div class="avch ${cls}"><b>${t}</b><ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; }
 /* Gebäude oder Bereiche im Anpassungsvertrag (schlanke Fassung der Gebäudewahl aus der Offerte) */
 function avGebHtml(o) {
@@ -3971,13 +4013,14 @@ function renderAvMask(el, o) {
   }
   const d = UI.avc = UI.avc && UI.avc.oid === o.id ? UI.avc : Object.assign({ oid: o.id }, avcDefaults(o)), n = v => String(v == null ? '' : v);
   const f = (id, label, key, attrs = '', type = 'text') => `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="${type}" data-avc="${key}" value="${esc(n(d[key]))}" ${attrs} autocomplete="off"></div>`;
-  const tot = avcTot(d), L = avLines(o, 'de', df), ch = o.av.chat, uc = UI.avChat || {}, sg = o.av.signed, bk = o.av.bk;
+  const RF = {}, L = (() => { const r = avChgRows(o, 'de', df, RF), f = x => x[0] + ': ' + x[1]; return { add: r.add.map(f), del: r.del.map(f), chg: r.chg.map(f) }; })(); UI.avRefs = RF;
+  const tot = avcTot(d), ch = o.av.chat, uc = UI.avChat || {}, sg = o.av.signed, bk = o.av.bk;
   el.innerHTML = head + `<div class="content">${back}${steps}<div class="form" style="max-width:880px">
     ${sg ? `<div class="card fsec"><h2>Unterschrieben</h2><div class="infobox">${ico('i-ok')}<div>${sg.manual ? `Von Hand erfasst: unterzeichnet am <b>${esc(sg.atTxt || fmtDay(sg.at))}</b> von <b>${esc(sg.name)}</b>, eingegangen ${sg.weg === 'post' ? 'per Post' : 'per E-Mail'}.` : `Unterzeichnet am <b>${esc(sg.atTxt || fmtDay(sg.at))}</b> von <b>${esc(sg.name)}${sg.funktion ? ', ' + esc(sg.funktion) : ''}</b> (${esc(sg.email || '')}).`} ${sg.pdf ? `<a href="${esc(sg.pdf)}" target="_blank" rel="noopener">Unterschriebenen Vertrag öffnen</a>` : ''}</div></div>${bk ? `<div class="${bk.errors && bk.errors.length ? 'warnbox' : 'infobox'}" style="margin-top:10px">${ico(bk.errors && bk.errors.length ? 'i-warn' : 'i-ok')}<div><b>Kundenchat${bk.chat ? ' «' + esc(bk.chat) + '»' : ''}:</b> ${bk.errors && bk.errors.length ? 'Nicht alles kam an. ' + esc(bk.errors.join(' | ')) + ' Bitte das Team bei Bedarf von Hand informieren.' : 'Info an das Team und Leistungsverzeichnis in Deutsch, Spanisch und Portugiesisch gesendet.'}</div></div>` : ''}<p class="muted small" style="margin:12px 0 8px">Dieser Stand ist die neue Ausgangslage des Kunden und steht unter «Kunden». Eine weitere Anpassung startet von hier, ohne das Leistungsverzeichnis neu einzulesen.</p><button type="button" class="btn btn-p" data-act="avAgain" data-id="${o.id}">${ico('i-plus')}Neue Anpassung starten</button></div>` : ''}
     ${(o.av.hist || []).length ? `<div class="card fsec"><h2>Frühere Anpassungen</h2>${o.av.hist.map(h => `<div class="vl"><span>${esc(h.titel || 'Anpassung')} · unterzeichnet am ${esc(fmtDay(h.signed && h.signed.at))}${h.signed && h.signed.name ? ' von ' + esc(h.signed.name) : ''}</span><span>${h.tot ? 'CHF ' + fmtN(h.tot, 2) + ' / Monat' : ''}${h.signed && h.signed.pdf ? ` · <a href="${esc(h.signed.pdf)}" target="_blank" rel="noopener">PDF</a>` : ''}</span></div>`).join('')}</div>` : ''}
-    <div class="card fsec"><h2>Was sich ändert</h2>${df && df.n ? avListHtml('Neu dazu', L.add, 'add') + avListHtml('Entfällt', L.del, 'del') + avListHtml('Geändert', L.chg) : `<p class="muted">${df ? 'Gegenüber dem eingelesenen Stand wurde nichts geändert.' : 'Für diesen Vertrag gibt es keinen eingelesenen Vergleichsstand.'}</p>`}
-      <p class="hint" style="margin-top:8px">Diese Übersicht kommt als eigene Seite «Was sich ändert» ins Dokument.</p>
-      ${sg ? '' : `<button type="button" class="btn btn-s btn-sm" data-act="avBack">${ico('i-back', 16)}Räume und Leistungen anpassen</button>`}</div>
+    <div class="card fsec"><h2>Was sich ändert</h2>${df && df.n ? avListX('Neu dazu', L.add, 'add', 'add', !sg) + avListX('Entfällt', L.del, 'del', 'del', !sg) + avListX('Geändert', L.chg, 'chg', '', !sg) : `<p class="muted">${df ? 'Gegenüber dem eingelesenen Stand wurde nichts geändert.' : 'Für diesen Vertrag gibt es keinen eingelesenen Vergleichsstand.'}</p>`}
+      <p class="hint" style="margin-top:8px">Diese Übersicht kommt als eigene Seite «Was sich ändert» ins Dokument.${!sg && df && df.n ? ' Mit × nimmst du eine Änderung zurück: Die betroffenen Räume erhalten für diesen Punkt wieder den Stand aus dem eingelesenen Leistungsverzeichnis.' : ''}</p>
+      ${sg ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-s btn-sm" data-act="avBack">${ico('i-back', 16)}Räume und Leistungen anpassen</button>${df ? `<button type="button" class="btn btn-s btn-sm" data-act="avResetAsk" title="Reinigungsgruppe und Leistungen aller Räume wieder 1:1 wie im eingelesenen Leistungsverzeichnis">Leistungen wie eingelesen wiederherstellen</button>` : ''}</div>`}</div>
     <div class="card fsec"><h2>Vertrag</h2>
       <div class="frow">${f('acRef', 'Vertragsnummer (Objektnummer)', 'ref')}${f('acVb', 'Gültig ab', 'vb', '', 'date')}</div>
       ${f('acTit', 'Titel der Leistung', 'titel')}<div class="frow">${f('acFirma', 'Auftraggeber', 'firma')}${f('acUnt', d.sign2 ? '1. Unterzeichner Auftraggeber' : 'Unterzeichner Auftraggeber', 'unterzeichner')}</div>
@@ -4868,6 +4911,13 @@ const ACT = {
   /* Unterschriebener Vertrag ist die neue Ausgangslage: weitere Anpassung ohne erneutes Einlesen */
   avxAdd: () => { const d = UI.avc, o = objOf(d && d.oid); if (!o) return; d.extras = (d.extras || []).concat([{ id: uid(), n: '', b: '' }]); o.av.draft = Object.assign({}, o.av.draft || {}, { extras: d.extras }); save(); renderBes(); setTimeout(() => { const i = $('#acXn' + (d.extras.length - 1)); if (i) i.focus(); }, 30); },
   avxDel: el => { const d = UI.avc, o = objOf(d && d.oid); if (!o) return; d.extras = (d.extras || []).filter((x, i) => i !== +el.dataset.i); o.av.draft = Object.assign({}, o.av.draft || {}, { extras: d.extras }); save(); renderBes(); },
+  avUndo: el => { const o = curObj(); if (!o || !o.av || o.av.signed) return; const refs = ((UI.avRefs || {})[el.dataset.sec] || [])[+el.dataset.i]; if (!refs || !refs.length) return;
+    let n = 0; refs.forEach(rf => { n += avUndoRef(o, rf); }); if (!n) return;
+    logO(o, 'Anpassungsvertrag: Änderung zurückgenommen (' + (el.getAttribute('aria-label') || '').replace(/^Änderung rückgängig machen: /, '').slice(0, 160) + ')'); o.upd = Date.now(); save();
+    const y = window.scrollY; renderBes(); window.scrollTo({ top: y }); toast(o.av.sent ? 'Änderung zurückgenommen. Der Vertrag wurde bereits gesendet: bitte neu senden.' : 'Änderung zurückgenommen', o.av.sent ? 'warning' : 'check'); },
+  avResetAsk: () => { const o = curObj(); if (!o || !o.av || o.av.signed) return;
+    askYN('Leistungen wie eingelesen wiederherstellen?', 'Alle Räume erhalten wieder die Reinigungsgruppe und die Leistungen aus dem eingelesenen Leistungsverzeichnis. Einzeln hinzugefügte oder entfernte Leistungen gehen verloren. Rhythmus, Bezeichnungen, Flächen sowie neue und entfernte Räume bleiben.', 'Ja, wiederherstellen', () => {
+      const n = avResetTasks(o); logO(o, `Anpassungsvertrag: Leistungen wie im eingelesenen Leistungsverzeichnis wiederhergestellt (${n} Räume)`); o.upd = Date.now(); save(); renderBes(); toast(n ? `Leistungen in ${n} Räumen wiederhergestellt` : 'Die Leistungen entsprachen bereits dem eingelesenen Stand', 'check'); }); },
   avManSign: async el => {
     const o = curObj(); if (!o || !o.av || o.av.signed) return; const d = UI.avc || {}, g = id => document.getElementById(id), v = id => ((g(id) || {}).value || '').trim();
     const name = v('amN'), day = v('amD'), weg = v('amW') === 'post' ? 'post' : 'mail', f = g('amF') && g('amF').files && g('amF').files[0], chat = !!(g('amC') && g('amC').checked), intern = !!(g('amI') && g('amI').checked);
@@ -5023,6 +5073,7 @@ const ACT = {
   sendRevGo: async el => {
     const o = objOf(el.dataset.id), cu = custOf(o), c = objCalc(o);
     if (!cu.email) { toast('Beim Kunden fehlt die E-Mail-Adresse.', 'warning'); return; }
+    if (olMissing(o)) { toast(OL_MSG, 'warning'); return; }
     if (!(c.monthly > 0) || c.bad || !o.rooms.length) { toast('Offerte ist unvollständig. Bitte zuerst anpassen.', 'warning'); return; }
     if ((o.wasch && !(o.waschPreis > 0)) || slMissing(o)) { toast('Preis für Waschservice bzw. Pauschalen fehlt.', 'warning'); return; }
     const prevRev = o.rev || 0, mr = mailRev(o);
@@ -5038,11 +5089,13 @@ const ACT = {
   confirmSend: el => {
     const o = objOf(el.dataset.id), cu = custOf(o);
     if (!cu.email) { toast('Beim Kunden fehlt die E-Mail-Adresse.', 'warning'); return; }
+    if (olMissing(o)) { toast(OL_MSG, 'warning'); return; }
     askYN('Offerte wirklich senden?', `Die Offerte wird jetzt per E-Mail an ${cu.email} gesendet.`, 'Ja, senden', () => ACT.confirmSendGo(el));
   },
   confirmSendGo: async el => {
     const o = objOf(el.dataset.id), cu = custOf(o), c = objCalc(o);
     if (!cu.email) { toast('Beim Kunden fehlt die E-Mail-Adresse.', 'warning'); return; }
+    if (olMissing(o)) { toast(OL_MSG, 'warning'); return; }
     if (!(c.monthly > 0) || c.bad || !o.rooms.length) { toast('Offerte ist unvollständig. Bitte zuerst Besichtigung ergänzen.', 'warning'); return; }
     if ((o.wasch && !(o.waschPreis > 0)) || slMissing(o)) { toast('Preis für Waschservice bzw. Pauschalen fehlt.', 'warning'); return; }
     if (!o.nr) o.nr = o.objNr || nextNr(o);
@@ -5156,6 +5209,7 @@ document.addEventListener('change', e => {
   if (t.id === 'rFloorNew') { const x = curRoom(); if (!x) return; const f = addFloor(x[0], t.value); if (f) { x[1].floor = f; UI.floor = f; save(); refreshBesLive(); openPanel({ type: 'room', oid: x[0].id, id: x[1].id }); renderBes(); } return; }
   if (t.dataset.rs === 'floor' && t.value === '__neu') { const n = $('#rFloorNew'); if (n) { n.hidden = false; n.focus(); } return; }
   if (t.dataset.rs) { const x = curRoom(); if (!x) return; const r = x[1]; r[t.dataset.rs] = t.value;
+    if (t.dataset.rs === 'gruppe' && x[0].av && (x[0].av.snap || []).some(b => b.id === r.id && b.gruppe !== r.gruppe)) toast('Achtung: Mit einer anderen Reinigungsgruppe gelten für diesen Raum nicht mehr die Leistungen aus dem eingelesenen Leistungsverzeichnis.', 'warning');
     if (t.dataset.rs === 'gruppe') { r.custom = null; const fam = FAMILIES[r.gruppe]; if (fam && FAMILY_BY[fam][r.dispo]) r.gruppe = FAMILY_BY[fam][r.dispo]; }
     if (t.dataset.rs === 'geb' && o) { const gi = o.geb.findIndex(g => g.id === t.value); if (gi >= 0) { UI.geb = t.value; save(); renderBes(); renderPanel(true); toast('Raum ins Gebäude ' + gebLet(gi) + ' · ' + gebName(o, o.geb[gi], gi) + ' verschoben', 'info'); return; } }
     if (t.dataset.rs === 'floor' && UI.floor !== 'Alle' && t.value) { UI.floor = t.value; save(); renderBes(); renderPanel(true); toast('Raum nach ' + t.value + ' verschoben', 'info'); return; }

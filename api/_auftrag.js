@@ -15,6 +15,7 @@ function html(s, r, c) {
   const arten = String(s.reinigung || '').split(/,\s*/).map(x => x.trim()).filter(Boolean);
   const obj = [s.objekt, s.adresse].filter(Boolean);
   const sig = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(r.sig || '') ? '<img src="' + r.sig + '" alt="">' : '';
+  const two = !!(r.sig2 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(r.sig2.sig || ''));
   const kick = r.d ? '<b>' + escH(r.slotTxt) + '</b><small>vor Ort mit ' + escH(c.calName) + ', ' + escH(c.calRolle) + '</small>' : '<b>' + escH(r.slotTxt || 'nach Vereinbarung') + '</b>';
   const body = '<div class="doc"><div class="pg lh" style="background:#fff url(' + A.LH + ') 0 0/100% 100% no-repeat"><div class="in au">'
     + '<div class="eb">Offerte ' + nr + '</div><h1>Auftrags&shy;erteilung</h1>'
@@ -26,8 +27,9 @@ function html(s, r, c) {
     + '<tr><td>Vertragsbeginn</td><td><b>' + escH(r.vbTxt || s.start || 'Nach Vereinbarung') + '</b></td></tr>'
     + '<tr><td>Startbesprechung</td><td>' + kick + '</td></tr></table>'
     + '<h2 style="margin-top:6mm">3 Erklärung</h2><p>Mit dieser Unterschrift erteilt der Auftraggeber der Clean Service Scaramuzzo AG den Auftrag für den ' + ls + ' gemäss Offerte ' + nr + ' und bestätigt, die Offerte mit den darin aufgeführten Konditionen gelesen zu haben und zu akzeptieren.</p>'
-    + '<div class="sg"><div><div class="r">Der Auftraggeber</div><div class="ln">' + sig + '</div><div class="nm">' + escH(r.name || '') + (r.funktion ? ', ' + escH(r.funktion) : '') + '<span>' + escH(s.firma || '') + '</span></div></div>'
-    + '<div class="es"><div class="r" style="margin-bottom:1mm">Elektronische Unterschrift</div><div><span>Datum</span><span>' + escH(r.atTxt || '') + '</span></div><div><span>E-Mail</span><span>' + escH(r.email || '') + '</span></div><div><span>Referenz</span><span>' + escH(r.ref || '') + '</span></div></div></div>'
+    + '<div class="sg"' + (two ? ' style="grid-template-columns:1fr 1fr .95fr;gap:6mm"' : '') + '><div><div class="r">Der Auftraggeber</div><div class="ln">' + (two ? sig.replace('<img ', '<img style="max-width:100%" ') : sig) + '</div><div class="nm">' + escH(r.name || '') + (r.funktion ? ', ' + escH(r.funktion) : '') + '<span>' + escH(s.firma || '') + '</span></div></div>'
+    + (two ? '<div><div class="r">&nbsp;</div><div class="ln"><img style="max-width:100%" src="' + r.sig2.sig + '" alt=""></div><div class="nm">' + escH(r.sig2.name || '') + (r.sig2.funktion ? ', ' + escH(r.sig2.funktion) : '') + '<span>' + escH(s.firma || '') + '</span></div></div>' : '')
+    + '<div class="es"><div class="r" style="margin-bottom:1mm">Elektronische Unterschrift</div><div><span>Datum</span><span>' + escH(r.atTxt || '') + '</span></div><div><span>E-Mail</span><span' + (two ? ' style="white-space:normal;word-break:break-all;text-align:right"' : '') + '>' + escH(r.email || '') + '</span></div><div><span>Referenz</span><span>' + escH(r.ref || '') + '</span></div></div></div>'
     + '</div></div></div>';
   return R.shell('<style>' + CSS + '</style>' + body);
 }
