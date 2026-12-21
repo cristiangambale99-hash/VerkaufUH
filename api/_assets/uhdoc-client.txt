@@ -301,7 +301,7 @@ const tk = { 'Ausgangslage und Objekt': 'Ausgangslage', 'Konditionen auf einen B
 const tocH = toc.map(t => { const k = tk[t] || t; return first[k] ? '<div>' + t + '<span>' + String(first[k]).padStart(2, '0') + '</span></div>' : ''; }).join('');
 const AVCH = ['Änderungen', 'Raumbuch', 'Leistungsverzeichnis', 'Legende'], AVP0 = Math.max(1, +D.pageStart || (LVM ? 1 : 2));
 /* Von Hand angepasste Seiten (D.pgEdit): Schlüssel = Kapitel#Nummer, «cover», «letter». Eine Anpassung gilt nur, solange die automatische Seite unverändert ist (Prüfwert b). */
-const PE = (!AV && D.pgEdit && typeof D.pgEdit === 'object') ? D.pgEdit : {}, stale = [];
+const PE = ((!AV || MODE === 'av') && D.pgEdit && typeof D.pgEdit === 'object') ? D.pgEdit : {}, stale = [];   /* Anpassungsvertrag (av): eigene Anpassungen aus o.av.pgEdit; Leistungsverzeichnis fürs Team (lv): nie */
 const TOK = []; { const add = (k, v) => { if (typeof v === 'string' && v.length > 5) TOK.push([k, v]); }; ['LH', 'LOGO', 'COVER', 'SIG'].forEach(k => add('A.' + k, A[k])); add('D.logo', D.logo); (D.plans || []).forEach((v, i) => add('D.plans.' + i, v)); add('T.dl', fmtD(D.datum)); add('T.gl', fmtD(D.gueltig)); add('T.ds', fmtS(D.datum)); add('T.gs', fmtS(D.gueltig)); add('D.annUrl', D.annUrl && e(D.annUrl)); TOK.sort((a, b) => b[1].length - a[1].length); }
 const tokOf = Object.fromEntries(TOK), detok = t => String(t).replace(/__AS:([\w.]+)__/g, (m, k) => tokOf[k] || '');
 const hsh = t => { t = String(t); TOK.forEach(([k, v]) => { if (k.startsWith('T.') || k === 'D.annUrl') t = t.split(v).join('§'); }); let x = 5381; for (let i = 0; i < t.length; i++) x = ((x << 5) + x + t.charCodeAt(i)) | 0; return (x >>> 0).toString(36); };
@@ -311,7 +311,7 @@ const tag = (sec, k, r) => sec.replace('<section class="pg"', '<section class="p
 const HS = ['Den Auftrag erteilen Sie bequem online über den Knopf auf der letzten Seite.', 'Den Auftrag erteilen Sie mit Ihrer Unterschrift auf der letzten Seite.'], hand = t => HAND ? String(t).split(HS[0]).join(HS[1]) : t;
 const whole = (k, sec) => { const r = edOf(k, sec), o = sec.slice(0, sec.indexOf('>') + 1); return tag(hand(r.h != null ? o + r.h + '</section>' : sec), k, r); };
 const chN = {};
-const html = AV ? pages.filter(([ch]) => AVCH.includes(ch)).map(([ch, h], i) => page('<div class="in">' + h + '</div>', i + AVP0, ch)).join('') : whole('cover', cover) + whole('letter', letter) + pages.map(([ch, h], i) => { const k = ch + '#' + (chN[ch] = (chN[ch] || 0) + 1), r = edOf(k, h); return tag(page('<div class="in">' + (r.h != null ? r.h : h.replace('__TOC__', tocH).replace(/__RB__/g, first['Raumbuch'])) + '</div>', i + 3, ch), k, r); }).join('');
+const html = AV ? pages.filter(([ch]) => AVCH.includes(ch)).map(([ch, h], i) => { const k = ch + '#' + (chN[ch] = (chN[ch] || 0) + 1), r = edOf(k, h); return tag(page('<div class="in">' + (r.h != null ? r.h : h) + '</div>', i + AVP0, ch), k, r); }).join('') : whole('cover', cover) + whole('letter', letter) + pages.map(([ch, h], i) => { const k = ch + '#' + (chN[ch] = (chN[ch] || 0) + 1), r = edOf(k, h); return tag(page('<div class="in">' + (r.h != null ? r.h : h.replace('__TOC__', tocH).replace(/__RB__/g, first['Raumbuch'])) + '</div>', i + 3, ch), k, r); }).join('');
 if (HAND) { const ix = stale.indexOf('Auftragserteilung#1'); if (ix >= 0) stale.splice(ix, 1); }
 window.__pg = { tok: TOK, stale };
 document.getElementById('root').innerHTML = html;

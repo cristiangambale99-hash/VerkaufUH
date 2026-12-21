@@ -441,9 +441,9 @@ body.rdrag{-webkit-user-select:none;user-select:none;cursor:grabbing}body.rdrag 
 
 .panel-b p.small+.rlrow{margin-top:14px}.rhytabs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}.rhytab{border:1px solid var(--cs-line-strong,#b9d3d6);background:#fff;border-radius:999px;padding:7px 12px;font-size:14px;cursor:pointer}.rhytab[aria-selected=true]{background:var(--cs-teal,#1b8285);color:#fff;border-color:var(--cs-teal,#1b8285)}.rlgr input.ed{border-color:var(--cs-teal,#1b8285);background:#e8f5f5}.rlrow input.ed{border-color:var(--cs-teal,#1b8285);background:#e8f5f5}.slrow .frow{align-items:start}.sxrow textarea{min-height:0;resize:none;width:100%;line-height:1.35}.slstd{display:block;margin-top:4px}.slchg{color:var(--cs-teal,#1b8285)}.lnk{background:none;border:0;padding:0;color:var(--cs-teal,#1b8285);font:inherit;text-decoration:underline;cursor:pointer}.slrow{border-top:1px solid var(--cs-line,#d6e6e9);padding-top:10px;margin-top:10px}.slrow:first-of-type{border-top:0;margin-top:0;padding-top:0}.sltot{background:var(--cs-ice,#eaf5f6);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px}.sltot b{color:var(--cs-teal,#1b8285);font-size:16px}.rlbox{border-top:1px solid var(--cs-line,#d6e6e9);margin:10px 0;padding-top:10px}.rlrow{display:grid;grid-template-columns:minmax(0,1fr) auto 90px;gap:8px;align-items:center;margin-bottom:6px}.rlrow label{font-size:13px}.rlrow input{padding:7px 9px;text-align:right}.bodenx{border:1.5px dashed var(--cs-teal,#1b8285);border-radius:12px;padding:10px;margin-top:8px;background:var(--cs-ice,#eaf5f6)}
 
-.avsteps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px;max-width:880px}.avsteps>*{display:flex;flex-direction:column;gap:1px;text-align:left;border:1px solid var(--cs-line);border-radius:10px;padding:9px 12px;background:#fff;font:inherit;color:var(--cs-fg-2);min-height:44px}.avsteps button{cursor:pointer}.avsteps b{color:var(--cs-fg);font-size:14px}.avsteps span{font-size:12px}.avsteps .on{border-color:var(--cs-brand-text);background:var(--cs-aqua-bg)}.avsteps .ok b::before{content:'✓ ';color:var(--cs-brand-text)}
+.avsteps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 16px;max-width:880px}.avsteps>*{display:flex;flex-direction:column;gap:1px;text-align:left;border:1px solid var(--cs-line);border-radius:10px;padding:9px 12px;background:#fff;font:inherit;color:var(--cs-fg-2);min-height:44px}.avsteps button{cursor:pointer}.avsteps b{color:var(--cs-fg);font-size:14px}.avsteps span{font-size:12px}.avsteps .on{border-color:var(--cs-brand-text);background:var(--cs-aqua-bg)}.avsteps .ok b::before{content:'✓ ';color:var(--cs-brand-text)}
 .avch{margin:0 0 10px}.avch b{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--cs-brand-text)}.avch ul{margin:4px 0 0;padding-left:18px}.avch li{margin:2px 0}.avch .avx{border:1px solid var(--cs-line);background:#fff;color:#9a3a48;border-radius:6px;width:24px;height:24px;line-height:20px;font-size:16px;cursor:pointer;margin-left:6px;vertical-align:middle;padding:0}.avch .avx:hover{background:#fdf3f4;border-color:#f0cdd3}.avch.del b{color:#9a3a48}.avgone .rrow{background:#fdf3f4;border-color:#f0cdd3}
-@media(max-width:640px){.avsteps{grid-template-columns:1fr}}
+@media(max-width:900px){.avsteps{grid-template-columns:repeat(2,1fr)}}@media(max-width:640px){.avsteps{grid-template-columns:1fr}}
 </style>
 
 <!-- Icon-Sprite (eine Linien-Familie, 1.8 px, runde Enden) -->
@@ -3008,11 +3008,13 @@ function docPages(o) {
     ${pgCan(o) ? '' : `<div class="small" style="background:#fff4e2;border:1px solid #f0cf9a;color:#6b4300;border-radius:10px;padding:9px 12px;margin-bottom:12px">Die Offerte ist bereits ${o.status === 'versendet' ? 'versendet' : 'abgeschlossen'}. Zum Ändern zuerst «Offerte und LV anpassen» wählen.</div>`}
     <div id="pgEdHost" class="pvwrap" style="display:block;padding:0;overflow:hidden"><div class="pvmsg">${ico('i-info')}<span>Seiten werden aufgebaut …</span></div></div></div>`;
 }
-async function loadPgEditor(o, keepY) {
+/* opt (Anpassungsvertrag): { data: () => Dokumentdaten, holder: () => Objekt mit pgEdit, can: bearbeitbar } */
+async function loadPgEditor(o, keepY, opt) {
+  opt = opt || {}; const H = opt.holder ? opt.holder() : o;
   const host = $('#pgEdHost'); if (!host) return; const tok = ++PGED.tok; PGED.cur = null; pgFloat();
   const fail = t => { if (tok === PGED.tok && $('#pgEdHost')) $('#pgEdHost').innerHTML = `<div class="pvmsg">${ico('i-warn')}<span>${esc(t)}</span></div>`; };
   try {
-    const d = uhDocData(o, await uhAnnUrl(o)); if (window.PDF_NEUTRAL) d.neutral = true;
+    const d = opt.data ? await opt.data() : uhDocData(o, await uhAnnUrl(o)); if (window.PDF_NEUTRAL) d.neutral = true;
     const tk = [d.art, d.artBild, d.neutral ? 1 : 0].join('|');
     if (!PGED.tpl || PGED.tplKey !== tk) {
       const r = await beApi('/api/pdf', { method: 'POST', body: JSON.stringify({ html: true, d: { art: d.art, artBild: d.artBild, neutral: d.neutral, rb: [], lv: [] } }) });
@@ -3031,11 +3033,11 @@ async function loadPgEditor(o, keepY) {
     const h = $('#pgEdHost'); h.innerHTML = '<div class="pvmsg">' + ico('i-info') + '<span>Seiten werden aufgebaut …</span></div>'; h.appendChild(fr); fr.style.visibility = 'hidden'; fr.srcdoc = html;
     const t0 = Date.now(); while (!(fr.contentWindow && fr.contentWindow.__done)) { if (tok !== PGED.tok || !fr.isConnected) return; if (Date.now() - t0 > 40000) throw new Error('Zeitüberschreitung'); await new Promise(r => setTimeout(r, 120)); }
     const W = fr.contentWindow, doc = W.document; if (W.__err) throw new Error(String(W.__err).slice(0, 160));
-    const can = pgCan(o), secs = [...doc.querySelectorAll('section.pg')], TOKS = (W.__pg && W.__pg.tok) || [];
+    const can = opt.can != null ? !!opt.can : pgCan(o), secs = [...doc.querySelectorAll('section.pg')], TOKS = (W.__pg && W.__pg.tok) || [];
     const fit = () => { const w = fr.clientWidth || 800, z = Math.min(1.15, (w - 16) / 794); doc.body.style.zoom = z; fr.style.height = Math.ceil(doc.documentElement.scrollHeight + 4) + 'px'; };
-    const cnt = () => { const n = Object.keys(o.pgEdit || {}).length, c = $('#pgCnt'); if (c) c.textContent = n ? n + ' Seite' + (n === 1 ? '' : 'n') + ' angepasst' : 'Alle Seiten automatisch'; };
-    const reload = () => { const y = window.scrollY; loadPgEditor(o, y); };
-    const drop = k => { if (o.pgEdit) { delete o.pgEdit[k]; if (!Object.keys(o.pgEdit).length) delete o.pgEdit; } save(); };
+    const cnt = () => { const n = Object.keys(H.pgEdit || {}).length, c = $('#pgCnt'); if (c) c.textContent = n ? n + ' Seite' + (n === 1 ? '' : 'n') + ' angepasst' : 'Alle Seiten automatisch'; };
+    const reload = () => { const y = window.scrollY; loadPgEditor(o, y, opt); };
+    const drop = k => { if (H.pgEdit) { delete H.pgEdit[k]; if (!Object.keys(H.pgEdit).length) delete H.pgEdit; } save(); };
     secs.forEach((sec, i) => {
       const k = sec.dataset.k || '', name = k === 'cover' ? 'Deckblatt' : k === 'letter' ? 'Begleitbrief' : ((sec.querySelector('.hd .m b') || {}).textContent || k).replace(/^\d+\s*/, '').trim();
       const tgt = (k === 'cover' || k === 'letter') ? sec : (sec.querySelector('.in') || sec);
@@ -3043,14 +3045,14 @@ async function loadPgEditor(o, keepY) {
       const btn = (t, fn, cls) => { const b = doc.createElement('button'); b.type = 'button'; b.textContent = t; if (cls) b.className = cls; b.addEventListener('click', fn); return b; };
       const draw = () => {
         bar.innerHTML = ''; const lab = doc.createElement('span'); lab.textContent = (i + 1) + ' · ' + name; bar.appendChild(lab);
-        const ed = PGED.cur && PGED.cur.k === k, own = o.pgEdit && o.pgEdit[k], st = own && sec.dataset.st === '1';
+        const ed = PGED.cur && PGED.cur.k === k, own = H.pgEdit && H.pgEdit[k], st = own && sec.dataset.st === '1';
         if (own && !st && !ed) { const t = doc.createElement('span'); t.className = 'tg'; t.textContent = 'angepasst'; bar.appendChild(t); }
         if (st) { const t = doc.createElement('span'); t.className = 'tg w'; t.textContent = 'Anpassung nicht mehr aktuell'; bar.appendChild(t); }
         const sp = doc.createElement('span'); sp.className = 'sp'; bar.appendChild(sp);
         if (!can) return;
         if (ed) { const cancel = () => { tgt.innerHTML = PGED.cur.orig; tgt.removeAttribute('contenteditable'); PGED.cur = null; draw(); }; bar.appendChild(btn('Abbrechen', cancel)); bar.appendChild(btn('Fertig', done, 'p')); pgFloat((i + 1) + ' · ' + name, done, cancel); return; }
         pgFloat();
-        if (st) { bar.appendChild(btn('Anpassung trotzdem verwenden', () => { o.pgEdit[k].b = sec.dataset.b; save(); reload(); })); bar.appendChild(btn('Anpassung verwerfen', () => { drop(k); reload(); }));
+        if (st) { bar.appendChild(btn('Anpassung trotzdem verwenden', () => { H.pgEdit[k].b = sec.dataset.b; save(); reload(); })); bar.appendChild(btn('Anpassung verwerfen', () => { drop(k); reload(); }));
           const ht = doc.createElement('div'); ht.className = 'ht'; ht.textContent = 'Seit der Anpassung hat sich der Inhalt dieser Seite geändert (zum Beispiel Preise, Räume oder Leistungen). Gezeigt wird die automatische Seite.'; bar.appendChild(ht); return; }
         if (own) bar.appendChild(btn('Original wiederherstellen', () => { drop(k); toast('Automatische Seite wiederhergestellt'); reload(); }));
         bar.appendChild(btn('Seite bearbeiten', () => { if (PGED.cur) { toast('Zuerst die offene Seite mit «Fertig» abschliessen.', 'warning'); return; } PGED.cur = { k, orig: tgt.innerHTML }; tgt.setAttribute('contenteditable', 'true'); tgt.setAttribute('spellcheck', 'false'); draw(); try { tgt.focus({ preventScroll: true }); } catch (e) {} }));
@@ -3060,7 +3062,7 @@ async function loadPgEditor(o, keepY) {
         if (tgt.innerHTML === cur.orig) { draw(); return; }
         let hx = tgt.innerHTML; TOKS.forEach(([tk2, v]) => { if (v) hx = hx.split(v).join('__AS:' + tk2 + '__'); });
         if (hx.length > 400000) { tgt.innerHTML = cur.orig; toast('Die Seite ist zu gross geworden (eingefügte Bilder?). Anpassung nicht gespeichert.', 'warning'); draw(); return; }
-        o.pgEdit = o.pgEdit || {}; o.pgEdit[k] = { h: hx, b: sec.dataset.b, at: new Date().toISOString() }; save(); cnt(); draw();
+        H.pgEdit = H.pgEdit || {}; H.pgEdit[k] = { h: hx, b: sec.dataset.b, at: new Date().toISOString() }; if (opt.onSave) opt.onSave(k); save(); cnt(); draw();
         const inn = sec.querySelector('.in'); let over = false;
         if (inn) { const lim = inn.getBoundingClientRect().bottom; over = [...inn.querySelectorAll('*')].some(el => el.getBoundingClientRect().bottom > lim + 3); }
         toast(over ? 'Gespeichert. Achtung: Der Inhalt läuft unten über die Seite hinaus, bitte kürzen.' : 'Seite gespeichert', over ? 'warning' : 'check'); fit();
@@ -3982,13 +3984,13 @@ function renderAvMask(el, o) {
   /* Früher eingelesene Verträge ohne Vergleichsstand: die damals eingelesenen Räume (o.av.baseIds) gelten als Ausgangslage */
   if (!o.av.snap && Array.isArray(o.av.baseIds)) { const ids = new Set(o.av.baseIds); o.av.snap = avSnapRooms(o).filter(r => ids.has(r.id)); delete o.av.baseIds; save(); }
   avHeal(o); const avMiss = avMissing(o);
-  const cu = custOf(o), df = avDiff(o), step = o.lvEditing ? 2 : 3, st = avStatus(o);
+  const cu = custOf(o), df = avDiff(o), step = o.lvEditing ? 2 : UI.avPg === o.id ? 4 : 3, st = avStatus(o);
   if (UI.secFor !== o.id) { UI.sec = {}; UI.secFor = o.id; UI.avChat = null; }
   const floors = [...new Set(o.rooms.map(r => r.floor))];
   if (UI.floor !== 'Alle' && !floors.includes(UI.floor) && !floorsOf(o).includes(UI.floor)) UI.floor = 'Alle';
   if (o.multi) gebFix(o);
   const inG = r => !o.multi || r.geb === UI.geb, shown = o.rooms.filter(r => inG(r) && (UI.floor === 'Alle' || r.floor === UI.floor)), grouped = {}; shown.forEach(r => (grouped[r.floor] = grouped[r.floor] || []).push(r));
-  const steps = `<div class="avsteps"><div class="ok"><b>1 Einlesen</b><span>Altes Leistungsverzeichnis</span></div><button type="button" class="${step === 2 ? 'on' : 'ok'}" data-act="avBack" ${step === 2 ? 'aria-current="step"' : ''}><b>2 Anpassen</b><span>Räume und Leistungen</span></button><button type="button" class="${step === 3 ? 'on' : ''}" data-act="avNext" ${step === 3 ? 'aria-current="step"' : ''}><b>3 Vertrag und Versand</b><span>Preis, Beginn, Unterschrift</span></button></div>${avMiss.length ? `<div class="vnote" role="alert" style="margin:0 0 14px"><span><b>Reinigungsgruppen fehlen.</b> Die Gruppen ${esc(avMiss.join(', '))} sind in den Einstellungen nicht mehr vorhanden. Im Vertrag fehlen deshalb ihre Namen und Leistungen. Bitte das alte Leistungsverzeichnis neu einlesen.</span></div>` : ''}`;
+  const steps = `<div class="avsteps"><div class="ok"><b>1 Einlesen</b><span>Altes Leistungsverzeichnis</span></div><button type="button" class="${step === 2 ? 'on' : 'ok'}" data-act="avBack" ${step === 2 ? 'aria-current="step"' : ''}><b>2 Anpassen</b><span>Räume und Leistungen</span></button><button type="button" class="${step === 3 ? 'on' : step === 4 ? 'ok' : ''}" data-act="${step === 4 ? 'avPgOff' : 'avNext'}" ${step === 3 ? 'aria-current="step"' : ''}><b>3 Vertrag und Versand</b><span>Preis, Beginn, Unterschrift</span></button><button type="button" class="${step === 4 ? 'on' : ''}" data-act="avPgOn" ${step === 4 ? 'aria-current="step"' : ''}><b>4 Seiten anpassen</b><span>${avPgN(o) ? avPgN(o) + ' Seite' + (avPgN(o) === 1 ? '' : 'n') + ' von Hand angepasst' : 'Dokument von Hand anpassen'}</span></button></div>${avMiss.length ? `<div class="vnote" role="alert" style="margin:0 0 14px"><span><b>Reinigungsgruppen fehlen.</b> Die Gruppen ${esc(avMiss.join(', '))} sind in den Einstellungen nicht mehr vorhanden. Im Vertrag fehlen deshalb ihre Namen und Leistungen. Bitte das alte Leistungsverzeichnis neu einlesen.</span></div>` : ''}`;
   const head = phead(`Anpassungsvertrag · ${esc(o.nr || 'ohne Nummer')}`, esc(cu.firma || 'Anpassungsvertrag'), esc(o.adresse || ''), `<span class="badge ${st[1]}" style="align-self:center">${esc(st[0])}</span>`);
   const back = `<button class="btn btn-g btn-sm" data-act="go" data-v="avv" style="margin:-6px 0 10px -10px">${ico('i-back')}Alle Anpassungsverträge</button>`;
   if (step === 2) {
@@ -4012,6 +4014,17 @@ function renderAvMask(el, o) {
     hydrateIcons(el); return;
   }
   const d = UI.avc = UI.avc && UI.avc.oid === o.id ? UI.avc : Object.assign({ oid: o.id }, avcDefaults(o)), n = v => String(v == null ? '' : v);
+  if (step === 4) {
+    const sg4 = o.av.signed, np = avPgN(o);
+    el.innerHTML = head + `<div class="content">${back}${steps}<div class="form" style="max-width:880px">
+      <div class="card pvcard"><div class="pvbar"><div><b>Seiten anpassen</b><div class="small muted">Bei der gewünschten Seite «Seite bearbeiten» antippen, direkt in die Seite schreiben und mit «Fertig» speichern. Die Anpassung gilt nur für diesen Anpassungsvertrag.</div></div><span class="small muted" id="pgCnt">${np ? np + ' Seite' + (np === 1 ? '' : 'n') + ' angepasst' : 'Alle Seiten automatisch'}</span></div>
+        ${sg4 ? `<div class="small" style="background:#fff4e2;border:1px solid #f0cf9a;color:#6b4300;border-radius:10px;padding:9px 12px;margin-bottom:12px">Dieser Vertrag ist unterschrieben, die Seiten lassen sich nicht mehr ändern.</div>` : `<div class="infobox" style="margin-bottom:12px">${ico('i-info')}<div>Bearbeitbar sind «Was sich ändert», Raumbuch und Leistungsverzeichnis. Die Vertragsseite mit Preis und Unterschrift entsteht aus den Angaben im Schritt 3. Eine Änderung hier ändert nur den Text im Dokument, nicht die Räume und Leistungen im Tool.${o.av.sent && o.av.sent.sign ? ' <b>Der Vertrag wurde bereits gesendet: Nach einer Anpassung bitte erneut senden.</b>' : ''}</div></div>`}
+        <div id="pgEdHost" class="pvwrap" style="display:block;padding:0;overflow:hidden"><div class="pvmsg">${ico('i-info')}<span>Seiten werden aufgebaut …</span></div></div></div>
+      ${d.err ? `<div class="warnbox" style="margin-top:12px">${ico('i-warn')}<div>${esc(d.err)}</div></div>` : ''}${d.ok ? `<div class="infobox" style="margin-top:12px">${ico('i-ok')}<div>${esc(d.ok)}</div></div>` : ''}
+      <div class="factions" style="margin-top:12px"><button type="button" class="btn btn-s" data-act="avPgOff">${ico('i-back', 16)}Vertrag und Versand</button><button type="button" class="btn btn-s" data-act="avPgPrev"><span class="ld" data-loader></span>PDF ansehen</button>${sg4 ? '' : `<button type="button" class="btn btn-p" data-act="avPgSend" style="margin-left:auto"><span class="ld" data-loader></span>${ico('i-send')}${o.av.sent && o.av.sent.sign ? 'Erneut zur Unterschrift senden' : 'Zur Unterschrift an den Kunden senden'}</button>`}</div>
+    </div></div>`;
+    hydrateIcons(el); avPgLoad(o); return;
+  }
   const f = (id, label, key, attrs = '', type = 'text') => `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="${type}" data-avc="${key}" value="${esc(n(d[key]))}" ${attrs} autocomplete="off"></div>`;
   const RF = {}, L = (() => { const r = avChgRows(o, 'de', df, RF), f = x => x[0] + ': ' + x[1]; return { add: r.add.map(f), del: r.del.map(f), chg: r.chg.map(f) }; })(); UI.avRefs = RF;
   const tot = avcTot(d), ch = o.av.chat, uc = UI.avChat || {}, sg = o.av.signed, bk = o.av.bk;
@@ -4046,7 +4059,7 @@ function renderAvMask(el, o) {
       ${avNf(o) ? `<div class="infobox">${ico('i-info')}<div><b>Automatische Nachfassung.</b> Unterschreibt der Kunde nicht, erinnern wir ihn nach 3 Tagen und 5 Tage später nochmals per E-Mail mit dem Link zur Unterschrift. Reagiert er auch darauf nicht, erhält das Admin-Team (unterhalt@) nach weiteren 5 Tagen eine Meldung. ${esc(avNfTxt(o))}. <a href="#" data-act="avNfToggle">${o.av.nfOff ? 'Wieder einschalten' : 'Nachfassung stoppen'}</a></div></div>` : ''}
       ${d.err ? `<div class="warnbox">${ico('i-warn')}<div>${esc(d.err)}</div></div>` : ''}${d.ok ? `<div class="infobox">${ico('i-ok')}<div>${esc(d.ok)}</div></div>` : ''}
       ${sg ? '' : avManHtml(o, d)}
-      <div class="factions" style="margin-top:10px"><button type="button" class="btn btn-s" data-act="avcPrev"><span class="ld" data-loader></span>PDF ansehen</button><button type="button" class="btn btn-s" data-act="avcSend" data-to="unterhalt@clean-service.ch"><span class="ld" data-loader></span>Zur Freigabe an unterhalt@</button>${sg ? '' : `<button type="button" class="btn btn-p" data-act="avSignSend" style="margin-left:auto"><span class="ld" data-loader></span>${ico('i-send')}${o.av.sent && o.av.sent.sign ? 'Erneut zur Unterschrift senden' : 'Zur Unterschrift an den Kunden senden'}</button>`}</div></div>
+      <div class="factions" style="margin-top:10px"><button type="button" class="btn btn-s" data-act="avcPrev"><span class="ld" data-loader></span>PDF ansehen</button>${sg ? '' : `<button type="button" class="btn btn-s" data-act="avPgOn">Seiten anpassen${avPgN(o) ? ' (' + avPgN(o) + ')' : ''}</button>`}<button type="button" class="btn btn-s" data-act="avcSend" data-to="unterhalt@clean-service.ch"><span class="ld" data-loader></span>Zur Freigabe an unterhalt@</button>${sg ? '' : `<button type="button" class="btn btn-p" data-act="avSignSend" style="margin-left:auto"><span class="ld" data-loader></span>${ico('i-send')}${o.av.sent && o.av.sent.sign ? 'Erneut zur Unterschrift senden' : 'Zur Unterschrift an den Kunden senden'}</button>`}</div></div>
   </div></div>`;
   hydrateIcons(el);
 }
@@ -4678,6 +4691,17 @@ const avcExtras = d => (Array.isArray(d && d.extras) ? d.extras : []).map(x => (
 const avcTot = d => avcNum(d && d.bestehend) + avcNum(d && d.erweiterung) + avcExtras(d).reduce((a, x) => a + x.b, 0);
 const AVC_NOAMT = 'Bitte den Betrag der Anpassung eintragen. 0, wenn sich die Monatspauschale nicht ändert.';
 const avcData = (o, d) => ({ beilage: (avDiff(o) || {}).n ? 'gemäss beiliegender Änderungsübersicht und Leistungsverzeichnis' : '', nr: d.ref, ref: d.ref, firma: d.firma, adresse: d.adresse, titel: d.titel, bestehend: avcNum(d.bestehend), erweiterung: avcNum(d.erweiterung), extras: avcExtras(d), vbTxt: avDate(d.vb) || 'Vereinbarung', datumTxt: avDate(isoDay(TODAY)), unterzeichner: d.unterzeichner, ...(d.sign2 ? { sign2: true, unterzeichner2: d.unterzeichner2 || '' } : {}) });
+/* Daten für «Was sich ändert», Raumbuch und Leistungsverzeichnis im Anpassungsvertrag. Von Hand angepasste Seiten liegen bei o.av.pgEdit
+   (getrennt von den Seiten einer Offerte) und gelten nur, solange sich der Inhalt der Seite seither nicht geändert hat. */
+const avDocD = (o, d, pageStart) => Object.assign(uhDocData(o, ''), { mode: 'av', nrTxt: String(d.ref || o.nr || ''), firma: d.firma || custOf(o).firma || '', vbTxt: avDate(d.vb) || '', pageStart, plans: [], logo: '', pgEdit: (o.av && o.av.pgEdit) || undefined });
+const avPgN = o => Object.keys((o.av && o.av.pgEdit) || {}).length;
+async function avPgLoad(o) {
+  const d = UI.avc; if (!d || !$('#pgEdHost')) return;
+  /* Seitenzahl der Vertragsseite(n) bestimmen, damit die Seitennummern im Editor mit dem fertigen Dokument übereinstimmen */
+  if (!d._avPages) { try { const r = await beApi('/api/pdf', { method: 'POST', body: JSON.stringify({ av: avcData(o, d) }) }); if (r.ok) d._avPages = (await window.PDFLib.PDFDocument.load(new Uint8Array(await r.arrayBuffer()))).getPageCount(); } catch (e) {} }
+  if (UI.avPg !== o.id || !$('#pgEdHost')) return;
+  loadPgEditor(o, null, { data: () => avDocD(o, d, (d._avPages || 1) + 1), holder: () => o.av, can: !o.av.signed, onSave: k => logO(o, 'Anpassungsvertrag: Seite von Hand angepasst (' + String(k).replace(/#\d+$/, '') + ')') });
+}
 async function avcPdf(o, d) {
   const r = await beApi('/api/pdf', { method: 'POST', body: JSON.stringify({ av: avcData(o, d) }) });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'PDF ' + r.status); }
@@ -4686,7 +4710,7 @@ async function avcPdf(o, d) {
     /* Raumbuch, Leistungsverzeichnis und Legende im neuen Layout (Server); nur wenn das nicht geht, das bisherige Tabellenlayout */
     let lv = null;
     try {
-      const dd = Object.assign(uhDocData(o, ''), { mode: 'av', nrTxt: String(d.ref || o.nr || ''), firma: d.firma || custOf(o).firma || '', vbTxt: avDate(d.vb) || '', pageStart: doc.getPageCount() + 1, plans: [], logo: '' });
+      const dd = avDocD(o, d, doc.getPageCount() + 1);
       const r2 = await beApi('/api/pdf', { method: 'POST', body: JSON.stringify({ d: dd }) });
       if (!r2.ok) { const j = await r2.json().catch(() => ({})); throw new Error(j.error || 'PDF ' + r2.status); }
       lv = await window.PDFLib.PDFDocument.load(new Uint8Array(await r2.arrayBuffer()));
@@ -4704,7 +4728,7 @@ const ACT = {
     if (!String(custOf(o).firma || '').trim()) { $('#bFirma')?.focus(); return bad('Bitte den Firmennamen eintragen.'); }
     if (!o.rooms.length || c.bad) return bad(!o.rooms.length ? 'Noch keine Räume erfasst.' : `${c.bad} ${c.bad === 1 ? 'Raum ist' : 'Räume sind'} unvollständig. Bitte die Reinigungsgruppe ergänzen.`);
     o.lvRev = (o.lvRev || 0) + 1; delete o.lvEditing; delete LVSNAP[o.id]; logO(o, 'Leistungsverzeichnis für den Anpassungsvertrag gespeichert (' + avSumTxt(avDiff(o)) + ')'); save(); UI.avc = null; renderBes(); window.scrollTo({ top: 0 }); },
-  avBack: () => { const o = curObj(); if (!o || !o.av || o.lvEditing) return; if (o.av.signed) { toast('Dieser Vertrag ist unterschrieben. Für weitere Änderungen bitte einen neuen Anpassungsvertrag erstellen.', 'info'); return; } LVSNAP[o.id] = JSON.parse(JSON.stringify({ ...o, log: undefined })); o.lvEditing = true; save(); renderBes(); window.scrollTo({ top: 0 }); },
+  avBack: () => { const o = curObj(); if (!o || !o.av || o.lvEditing) return; if (PGED.cur) { toast('Zuerst die offene Seite mit «Fertig» abschliessen.', 'warning'); return; } if (o.av.signed) { toast('Dieser Vertrag ist unterschrieben. Für weitere Änderungen bitte einen neuen Anpassungsvertrag erstellen.', 'info'); return; } LVSNAP[o.id] = JSON.parse(JSON.stringify({ ...o, log: undefined })); o.lvEditing = true; UI.avPg = null; PGED.tok++; pgFloat(); save(); renderBes(); window.scrollTo({ top: 0 }); },
   avRestore: el => { const o = curObj(), r = o && o.av && (o.av.snap || []).find(x => x.id === el.dataset.id); if (!r || o.rooms.some(x => x.id === r.id)) return; const c = JSON.parse(JSON.stringify(r)); delete c.ts; delete c.gn; o.rooms.push(c); save(); renderBes(); toast('Raum zurückgeholt', 'check'); },
   avSignSend: el => avSignSend(el),
   avChatFind: async el => { const o = curObj(); if (!o) return; const q = (($('#avChatQ') || {}).value || '').trim(); UI.avChat = { q, res: [], msg: '' }; if (q.length < 2) { UI.avChat.msg = 'Bitte mindestens zwei Buchstaben eingeben.'; return renderBes(); } el.classList.add('busy');
@@ -4918,6 +4942,10 @@ const ACT = {
   avResetAsk: () => { const o = curObj(); if (!o || !o.av || o.av.signed) return;
     askYN('Leistungen wie eingelesen wiederherstellen?', 'Alle Räume erhalten wieder die Reinigungsgruppe und die Leistungen aus dem eingelesenen Leistungsverzeichnis. Einzeln hinzugefügte oder entfernte Leistungen gehen verloren. Rhythmus, Bezeichnungen, Flächen sowie neue und entfernte Räume bleiben.', 'Ja, wiederherstellen', () => {
       const n = avResetTasks(o); logO(o, `Anpassungsvertrag: Leistungen wie im eingelesenen Leistungsverzeichnis wiederhergestellt (${n} Räume)`); o.upd = Date.now(); save(); renderBes(); toast(n ? `Leistungen in ${n} Räumen wiederhergestellt` : 'Die Leistungen entsprachen bereits dem eingelesenen Stand', 'check'); }); },
+  avPgOn: () => { const o = curObj(); if (!o || !o.av) return; if (o.lvEditing) { toast('Zuerst Räume und Leistungen abschliessen: «Weiter zum Vertrag».', 'info'); return; } if (!BE_ON) { toast('«Seiten anpassen» braucht die Verbindung zum Server.', 'warning'); return; } UI.avPg = o.id; renderBes(); window.scrollTo({ top: 0 }); },
+  avPgOff: () => { if (PGED.cur) { toast('Zuerst die offene Seite mit «Fertig» abschliessen.', 'warning'); return; } UI.avPg = null; PGED.tok++; pgFloat(); renderBes(); window.scrollTo({ top: 0 }); },
+  avPgPrev: el => { if (PGED.cur) { toast('Zuerst die offene Seite mit «Fertig» abschliessen.', 'warning'); return; } return ACT.avcPrev(el); },
+  avPgSend: el => { if (PGED.cur) { toast('Zuerst die offene Seite mit «Fertig» abschliessen.', 'warning'); return; } return avSignSend(el); },
   avManSign: async el => {
     const o = curObj(); if (!o || !o.av || o.av.signed) return; const d = UI.avc || {}, g = id => document.getElementById(id), v = id => ((g(id) || {}).value || '').trim();
     const name = v('amN'), day = v('amD'), weg = v('amW') === 'post' ? 'post' : 'mail', f = g('amF') && g('amF').files && g('amF').files[0], chat = !!(g('amC') && g('amC').checked), intern = !!(g('amI') && g('amI').checked);
