@@ -4956,10 +4956,21 @@ const ACT = {
       const n = avResetTasks(o); logO(o, `Anpassungsvertrag: Leistungen wie im eingelesenen Leistungsverzeichnis wiederhergestellt (${n} Räume)`); o.upd = Date.now(); save(); renderBes(); toast(n ? `Leistungen in ${n} Räumen wiederhergestellt` : 'Die Leistungen entsprachen bereits dem eingelesenen Stand', 'check'); }); },
   gebPick: el => { const id = el.dataset.id, a = UI.gebPick = UI.gebPick || [], i = a.indexOf(id); if (i >= 0) a.splice(i, 1); else a.push(id); renderBes(); },
   gebGrp: () => { const o = curObj(); if (!o) return; const ok = new Set(gebBlocks(o).filter(b => b.ids.length === 1).map(b => b.ids[0])), ids = (UI.gebPick || []).filter(id => ok.has(id)); if (ids.length < 2) return;
-    const ord = (o.geb || []).map(g => g.id); ids.sort((a, b) => ord.indexOf(a) - ord.indexOf(b)); o.gebGrp = (o.gebGrp || []).concat([ids]); if (o.gebP) { ids.forEach(id => delete o.gebP[id]); if (!Object.keys(o.gebP).length) delete o.gebP; }
-    UI.gebPick = []; o.upd = Date.now(); logO(o, 'Preis pro Gebäude: ' + gebBlocks(o).find(b => b.ids.includes(ids[0])).n + ' zusammengefasst'); save(); renderBes(); },
-  gebUngrp: el => { const o = curObj(); if (!o) return; const k = el.dataset.k; o.gebGrp = k === '*' ? [] : (o.gebGrp || []).filter(a => a.join('+') !== k && !(k.split('+').some(id => a.includes(id)))); if (!o.gebGrp.length) delete o.gebGrp;
-    if (o.gebP) { delete o.gebP[k]; if (!Object.keys(o.gebP).length) delete o.gebP; } o.upd = Date.now(); logO(o, 'Preis pro Gebäude: Zusammenfassung aufgehoben'); save(); renderBes(); },
+    /* Hat eines der Gebäude einen eigenen Betrag, übernimmt der gemeinsame Block die Summe der bisherigen Einzelpreise */
+    const gb = gebBase(o, objCalc(o).base0), r2 = v => Math.round(v * 100) / 100; let sum = 0, own = false;
+    if (gb) gb.bl.forEach((b, i) => { if (b.ids.length === 1 && ids.includes(b.ids[0])) { sum += gb.vals[i]; if (gb.own[i] != null) own = true; } });
+    const ord = (o.geb || []).map(g => g.id); ids.sort((a, b) => ord.indexOf(a) - ord.indexOf(b)); o.gebGrp = (o.gebGrp || []).concat([ids]);
+    if (o.gebP) ids.forEach(id => delete o.gebP[id]); const nb = gebBlocks(o).find(b => b.ids.includes(ids[0]));
+    /* Die übrigen Gebäude behalten dabei ihren bisherigen Betrag, damit sich das Total durch das Zusammenfassen nicht verschiebt */
+    if (own && nb && sum > 0) { o.gebP = o.gebP || {}; o.gebP[nb.key] = r2(sum); gb.bl.forEach((b, i) => { if (!b.ids.some(id => ids.includes(id)) && gb.vals[i] > 0) o.gebP[b.key] = gb.vals[i]; }); } if (o.gebP && !Object.keys(o.gebP).length) delete o.gebP;
+    UI.gebPick = []; o.upd = Date.now(); logO(o, 'Preis pro Gebäude: ' + (nb ? nb.n : '') + ' zusammengefasst' + (own ? ' (' + chf(r2(sum), 2) + ' pro Monat)' : '')); save(); renderBes(); },
+  gebUngrp: el => { const o = curObj(); if (!o) return; const k = el.dataset.k, was = k !== '*' && o.gebP && +o.gebP[k] > 0 ? +o.gebP[k] : 0, mem = k === '*' ? [] : k.split('+');
+    o.gebGrp = k === '*' ? [] : (o.gebGrp || []).filter(a => a.join('+') !== k && !(mem.some(id => a.includes(id)))); if (!o.gebGrp.length) delete o.gebGrp;
+    if (o.gebP) { if (k === '*') Object.keys(o.gebP).forEach(x => { if (x.includes('+')) delete o.gebP[x]; }); else delete o.gebP[k]; }
+    /* Gemeinsamen Betrag beim Trennen auf die Gebäude verteilen (nach Stunden, sonst nach Fläche, sonst gleichmässig): Das Total bleibt gleich */
+    if (was > 0) { const bl = gebBlocks(o).filter(b => b.ids.length === 1 && mem.includes(b.ids[0])), hs = bl.map(b => b.h), as = bl.map(b => b.area), w = hs.reduce((a, b) => a + b, 0) > 0 ? hs : as.reduce((a, b) => a + b, 0) > 0 ? as : bl.map(() => 1), ws = w.reduce((a, b) => a + b, 0), r2 = v => Math.round(v * 100) / 100;
+      let rest = was; o.gebP = o.gebP || {}; bl.forEach((b, i) => { const v = i === bl.length - 1 ? r2(rest) : r2(was * w[i] / ws); rest -= v; if (v > 0) o.gebP[b.key] = v; }); }
+    if (o.gebP && !Object.keys(o.gebP).length) delete o.gebP; o.upd = Date.now(); logO(o, 'Preis pro Gebäude: Zusammenfassung aufgehoben'); save(); renderBes(); },
   avPgOn: () => { const o = curObj(); if (!o || !o.av) return; if (o.lvEditing) { toast('Zuerst Räume und Leistungen abschliessen: «Weiter zum Vertrag».', 'info'); return; } if (!BE_ON) { toast('«Seiten anpassen» braucht die Verbindung zum Server.', 'warning'); return; } UI.avPg = o.id; renderBes(); window.scrollTo({ top: 0 }); },
   avPgOff: () => { if (PGED.cur) { toast('Zuerst die offene Seite mit «Fertig» abschliessen.', 'warning'); return; } UI.avPg = null; PGED.tok++; pgFloat(); renderBes(); window.scrollTo({ top: 0 }); },
   avPgPrev: el => { if (PGED.cur) { toast('Zuerst die offene Seite mit «Fertig» abschliessen.', 'warning'); return; } return ACT.avcPrev(el); },
