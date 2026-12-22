@@ -1287,7 +1287,10 @@ function annSnap(o) {
   const vl = varList(o);
   return { rev: (o.rev || 0), objId: o.id, lang: L, firma: cu.firma || '', objekt: o.name || '', adresse: o.adresse || '', kontakt: cu.kontakt || '', email: cu.email || '', tel: cu.tel || '', gruss: salutation(cu, L),
     monthly: Math.round(c.monthly * 100) / 100, vars: vl.length > 1 ? vl.map(v => ({ n: v.n, m: Math.round(v.m * 100) / 100, rec: !!v.rec })) : [],
-    reinigung1: r1, reinigung2: r2, reinigung: [r2, r1].filter(Boolean).join(' · '), start: o.start && o.start.datum ? fmtDay(o.start.datum) : '', verkaeufer: o.verkaeufer || '', kp: (() => { const v = sellerOf(o); return { name: v.name || '', rolle: v.rolle || '', kontakt: v.kontakt || '' }; })(), cfg: (() => { const c = annCfg(), p = olOf(o); return p ? Object.assign(c, { cal: p[1], calName: p[0] }) : c; })() };
+    reinigung1: r1, reinigung2: r2, reinigung: [r2, r1].filter(Boolean).join(' · '), start: o.start && o.start.datum ? fmtDay(o.start.datum) : '', verkaeufer: o.verkaeufer || '', kp: (() => { const v = sellerOf(o); return { name: v.name || '', rolle: v.rolle || '', kontakt: v.kontakt || '' }; })(), cfg: (() => { const c = annCfg(), p = olOf(o); return p ? Object.assign(c, { cal: p[1], calName: p[0] }) : c; })(),
+    /* neue Unterschrift für diese Revision verlangt; eine noch bevorstehende Startbesprechung bleibt bestehen */
+    resign: annResignOpen(o) || (!!o.annResign && o.annResign === (o.rev || 0) && !!o.annahme) || undefined,
+    keep: o.annResign && o.annahme && o.annahme.d && o.annahme.iso && o.annahme.iso > new Date().toISOString() ? { d: o.annahme.d, t: o.annahme.t, iso: o.annahme.iso, slotTxt: o.annahme.slotTxt, eventId: o.annahme.eventId || '', cal: o.annahme.cal || '', calName: o.annahme.calName || '' } : undefined };
 }
 async function annPut(o) {
   const r = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ an: 'put', nr: o.nr, snap: annSnap(o) }) });
@@ -1297,9 +1300,11 @@ async function annPut(o) {
 /* Knopf in den Mailtext setzen: vor den Schlussabsatz («Gerne …», «Freundliche Grüsse») */
 function annMail(m, url, o) {
   const en = mlang(o) === 'en', ps = String(m.text).split(/\n{2,}/);
-  const tail = annKick() ? (en ? ' you can place the order online and schedule the kick-off meeting with our property manager at the same time:' : ' können Sie uns den Auftrag direkt online erteilen und dabei den Termin für die Startbesprechung mit unserem Objektleiter festlegen:') : (en ? ' you can place the order online in two minutes and receive your cleaning contract right away:' : ' können Sie uns den Auftrag in zwei Minuten direkt online erteilen und erhalten umgehend Ihren Reinigungsvertrag:');
-  const intro0 = en ? 'If our offer meets your expectations,' + tail : 'Wenn unser Angebot Ihren Erwartungen entspricht,' + tail;
-  const btn = en ? `[[BTN:Place order online|${url}|Takes about 2 minutes · signature directly on screen]]` : `[[BTN:Auftrag online erteilen|${url}|Dauer ca. 2 Minuten · Unterzeichnung direkt am Bildschirm]]`;
+  /* RSM: Revision nach der Unterschrift, der Kunde soll neu unterschreiben (eigener Satz und Knopf) */
+  const RSM = annResignOpen(o);
+  const tail = RSM ? (en ? ' please confirm the amended offer with your signature. You will receive your new cleaning contract right away:' : ' bestätigen Sie die angepasste Offerte bitte mit Ihrer Unterschrift. Ihren neuen Reinigungsvertrag erhalten Sie umgehend:') : annKick() ? (en ? ' you can place the order online and schedule the kick-off meeting with our property manager at the same time:' : ' können Sie uns den Auftrag direkt online erteilen und dabei den Termin für die Startbesprechung mit unserem Objektleiter festlegen:') : (en ? ' you can place the order online in two minutes and receive your cleaning contract right away:' : ' können Sie uns den Auftrag in zwei Minuten direkt online erteilen und erhalten umgehend Ihren Reinigungsvertrag:');
+  const intro0 = RSM ? (en ? 'If the changes meet your expectations,' : 'Sind die Anpassungen in Ihrem Sinne,') + tail : en ? 'If our offer meets your expectations,' + tail : 'Wenn unser Angebot Ihren Erwartungen entspricht,' + tail;
+  const btn = RSM ? (en ? `[[BTN:Confirm amended offer|${url}|Takes about 2 minutes · signature directly on screen]]` : `[[BTN:Angepasste Offerte bestätigen|${url}|Dauer ca. 2 Minuten · Unterzeichnung direkt am Bildschirm]]`) : en ? `[[BTN:Place order online|${url}|Takes about 2 minutes · signature directly on screen]]` : `[[BTN:Auftrag online erteilen|${url}|Dauer ca. 2 Minuten · Unterzeichnung direkt am Bildschirm]]`;
   /* Satz «… freuen wir uns über die unterzeichnete Auftragserteilung.» durch den Knopf ersetzen */
   const RX = en ? /([^.\n]*?,)?[^.\n,]*signed order confirmation[^.\n]*\.?/i : /([^.\n]*?,)?[^.\n,]*unterzeichnete[n]? Auftragserteilung[^.\n]*\.?/i;
   const k = ps.findIndex((p, i) => i > 0 && RX.test(p));
@@ -1314,8 +1319,11 @@ function annMail(m, url, o) {
   ps.splice(at, 0, intro0, btn); return Object.assign({}, m, { text: ps.join('\n\n') });
 }
 /* Vor dem Versand: Annahme-Seite anlegen und Knopf einsetzen. Klappt das nicht, geht die Offerte ohne Knopf raus. */
+/* Revision nach der Unterschrift: Der Verkäufer entscheidet beim Senden, ob der Kunde neu unterschreiben soll (o.annResign = Revisionsnummer).
+   Offen ist die neue Unterschrift, solange die vorhandene Annahme zu einer früheren Revision gehört. */
+const annResignOpen = o => !!(o && o.annahme && o.annResign && o.annResign === (o.rev || 0) && (o.annahme.rev || 0) < (o.rev || 0));
 async function annPrep(o, m) {
-  if (!annOn() || !o.nr || o.annahme) return { m, extra: null };
+  if (!annOn() || !o.nr || (o.annahme && !annResignOpen(o))) return { m, extra: null };
   try { const url = await annPut(o); return { m: annMail(m, url, o), extra: { annahme: o.nr } }; }
   catch (e) { console.error(e); toast('Knopf «Offerte annehmen» konnte nicht eingefügt werden, die Offerte geht ohne Knopf raus.', 'warning'); return { m, extra: null }; }
 }
@@ -1351,6 +1359,8 @@ async function repErteilung(o) {
 function annApply() {
   if (!READY) return; let ch = false;
   (S.ann || []).forEach(a => { const o = objOf(a.objId); if (!o || (o.annahme && o.annahme.ref === a.ref)) return;
+    if (a.resign && o.annahme) {   /* neu unterzeichnete Revision eines laufenden Kunden: Vertrag ersetzen, Status und Reporting bleiben */
+      o.annahme = Object.assign({}, a, { seen: true }); o.revOpen = false; logO(o, `Revision ${a.rev || 0}: angepasster Reinigungsvertrag online unterzeichnet von ${a.name}${a.funktion ? ' (' + a.funktion + ')' : ''}${a.vbTxt ? ', gültig ab ' + a.vbTxt : ''}`); ch = true; return; }
     o.annahme = Object.assign({}, a, { seen: false });
     if (o.status !== 'gewonnen') { o.status = 'gewonnen'; o.revOpen = false; o.aktiv = false; o.aktivAb = a.vb ? (a.vb.length === 7 ? a.vb + '-01' : a.vb) : ''; logO(o, 'Auftragserteilung erhalten, Nachfassung beendet'); }
     if (o.aktiv === undefined) { o.aktiv = false; o.aktivAb = a.vb ? (a.vb.length === 7 ? a.vb + '-01' : a.vb) : ''; }
@@ -1377,6 +1387,25 @@ function annDlg(o) {
 }
 /* Startbesprechung an eine andere Person übergeben: neuer Termin im Kalender der Person, der bisherige wird abgesagt */
 const annHandCan = o => !!(BE_ON && o.annahme && o.annahme.eventId && o.annahme.cal && o.annahme.d && o.annahme.d >= isoDay(TODAY));
+/* Revision nach der Unterschrift senden: mit oder ohne neue Unterschrift des Kunden */
+function closeRevDlg() { const d = document.getElementById('revDlg'); if (d) d.remove(); }
+function openRevDlg(o) {
+  closeRevDlg(); const a = o.annahme, cu = custOf(o), d = document.createElement('div'); d.id = 'revDlg';
+  d.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(14,40,46,.5);display:grid;place-items:center;padding:16px;overflow:auto';
+  const opt = (v, t, s) => `<label style="display:flex;gap:12px;align-items:flex-start;border:1px solid var(--cs-line);border-radius:12px;padding:12px 14px;cursor:pointer;margin-bottom:8px"><input type="radio" name="revRs" value="${v}" style="margin-top:3px;flex:none"><span><b>${t}</b><span class="small muted" style="display:block;margin-top:2px">${s}</span></span></label>`;
+  d.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="rvT" style="background:#fff;border-radius:16px;max-width:520px;width:100%;padding:22px 22px 18px;box-shadow:0 20px 60px rgba(0,0,0,.25)">
+    <h2 id="rvT" style="margin:0 0 4px;font-size:19px">Angepasste Offerte senden</h2>
+    <p class="small muted" style="margin:0 0 12px">${esc(cu.firma || '')} · Offerte ${esc(o.nr || '')} · Revision ${(o.rev || 0) + 1} · geht an ${esc(cu.email || '')}</p>
+    <div class="infobox" style="margin-bottom:12px">${ico('i-info')}<div>Der Kunde hat den Vertrag am ${esc(a.atTxt || '')} online unterschrieben (${esc(a.name || '')}).</div></div>
+    <div style="font-weight:600;margin-bottom:8px">Soll der Kunde neu unterschreiben?</div>
+    ${opt('ja', 'Ja, neu unterschreiben lassen', 'Die Mail enthält den Knopf zur Online-Bestätigung. Mit der Unterschrift entsteht der neue Reinigungsvertrag, der bisherige bleibt im Verlauf abrufbar. Bis dahin gilt der bisherige Vertrag.' + (a.d && a.iso && a.iso > new Date().toISOString() ? ' Die Startbesprechung vom ' + esc(a.slotTxt || '') + ' bleibt bestehen.' : ''))}
+    ${opt('nein', 'Nein, nur zur Information', 'Die angepasste Offerte geht ohne neue Unterschrift raus. Der bisherige Vertrag bleibt gültig. Für kleine Anpassungen bei laufenden Kunden.')}
+    <div id="rvErr" class="small" style="color:var(--cs-err,#b42318);min-height:18px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px"><button type="button" class="btn btn-s" data-act="revDlgClose">Abbrechen</button><button type="button" class="btn btn-p" data-act="revDlgGo" data-id="${o.id}"><span class="ld" data-loader></span>${ico('i-send', 16)}Angepasste Offerte senden</button></div></div>`;
+  d.addEventListener('mousedown', e => { if (e.target === d) closeRevDlg(); });
+  d.addEventListener('change', () => { const e = d.querySelector('#rvErr'); if (e) e.textContent = ''; });
+  document.body.appendChild(d); hydrateIcons(d);
+}
 function closeHandDlg() { const d = document.getElementById('handDlg'); if (d) d.remove(); }
 function openHandDlg(o) {
   closeHandDlg(); const a = o.annahme, cu = custOf(o), team = EINF_TEAM.filter(x => x[1].toLowerCase() !== String(a.cal).toLowerCase() && x[0] !== a.calName);
@@ -1396,7 +1425,8 @@ function openHandDlg(o) {
 }
 function annBoxHtml(o) {
   const a = o.annahme;
-  if (a) return `<div class="sec-t">Online-Auftragserteilung</div><div style="background:#e8f6f0;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:6px">Angenommen am ${esc(a.atTxt || '')} von <b>${esc(a.name)}</b>${a.funktion ? ', ' + esc(a.funktion) : ''}${a.sig2 ? ' und <b>' + esc(a.sig2.name) + '</b>' + (a.sig2.funktion ? ', ' + esc(a.sig2.funktion) : '') : ''}${a.vbTxt ? '<br>Vertragsbeginn: <b>per ' + esc(a.vbTxt) + '</b>' : ''}<br>Startbesprechung: <b>${esc(a.slotTxt || '')}</b> · ${esc(a.calName || '')}${a.variante ? '<br>Variante: ' + esc(a.variante) : ''}${a.pdf ? `<br><a href="${esc(a.pdf)}" target="_blank" rel="noopener" style="color:#0e7c80">Auftragserteilung (PDF)</a>` : ''}${!(o.start && o.start.datum) ? `<div style="margin-top:8px"><button type="button" class="btn btn-p btn-sm" data-act="annStart" data-id="${o.id}">Reinigungsstart einrichten</button></div>` : ''}${annHandCan(o) ? `<div style="margin-top:8px"><button type="button" class="btn btn-s btn-sm" data-act="annHandOpen" data-id="${o.id}">${ico('i-cal', 16)}Startbesprechung übergeben</button></div>` : ''}</div>`;
+  const rsOpen = annResignOpen(o), prevL = a && Array.isArray(a.prev) ? a.prev : [];
+  if (a) return `<div class="sec-t">Online-Auftragserteilung</div>${rsOpen ? `<div style="background:#fff4e2;border:1px solid #f0cf9a;color:#6b4300;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:8px"><b>Revision ${o.rev}: neue Unterschrift des Kunden ausstehend.</b><br>Gesendet am ${fmtDay(o.sent)}. Bis zur Unterschrift gilt der bisherige Vertrag.${o.annUrl ? ` <a href="${esc(o.annUrl)}" target="_blank" rel="noopener" style="color:#6b4300">Seite des Kunden ansehen</a>` : ''}</div>` : ''}<div style="background:#e8f6f0;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:6px">${a.resign ? `<b>Angepasster Vertrag, Revision ${a.rev || 0}</b><br>` : ''}Angenommen am ${esc(a.atTxt || '')} von <b>${esc(a.name)}</b>${a.funktion ? ', ' + esc(a.funktion) : ''}${a.sig2 ? ' und <b>' + esc(a.sig2.name) + '</b>' + (a.sig2.funktion ? ', ' + esc(a.sig2.funktion) : '') : ''}${a.vbTxt ? '<br>' + (a.resign ? 'Gültig ab' : 'Vertragsbeginn') + ': <b>' + (a.resign ? '' : 'per ') + esc(a.vbTxt) + '</b>' : ''}<br>Startbesprechung: <b>${esc(a.slotTxt || '')}</b> · ${esc(a.calName || '')}${a.variante ? '<br>Variante: ' + esc(a.variante) : ''}${a.pdf ? `<br><a href="${esc(a.pdf)}" target="_blank" rel="noopener" style="color:#0e7c80">${a.resign ? 'Aktueller Reinigungsvertrag (PDF)' : 'Auftragserteilung (PDF)'}</a>` : ''}${prevL.map(p => p && p.pdf ? `<br><a href="${esc(p.pdf)}" target="_blank" rel="noopener" style="color:#767676">Bisheriger Vertrag vom ${esc(p.atTxt || '')}${p.rev ? ' (Rev. ' + p.rev + ')' : ''} (PDF)</a>` : '').join('')}${!(o.start && o.start.datum) ? `<div style="margin-top:8px"><button type="button" class="btn btn-p btn-sm" data-act="annStart" data-id="${o.id}">Reinigungsstart einrichten</button></div>` : ''}${annHandCan(o) ? `<div style="margin-top:8px"><button type="button" class="btn btn-s btn-sm" data-act="annHandOpen" data-id="${o.id}">${ico('i-cal', 16)}Startbesprechung übergeben</button></div>` : ''}</div>`;
   if (o.annUrl && o.status === 'versendet') return `<div class="sec-t">Online-Auftragserteilung</div><p class="small muted" style="margin:0 0 6px">Der Kunde hat in der Mail den Knopf «Offerte annehmen». <a href="${esc(o.annUrl)}" target="_blank" rel="noopener" style="color:#0e7c80">Seite des Kunden ansehen</a></p>`;
   return '';
 }
@@ -5125,21 +5155,27 @@ const ACT = {
   sendRev: el => {
     const o = objOf(el.dataset.id), cu = custOf(o);
     if (!cu.email) { toast('Beim Kunden fehlt die E-Mail-Adresse.', 'warning'); return; }
+    /* Der Kunde hat bereits online unterschrieben: fragen, ob er die Revision neu unterschreiben soll */
+    if (o.status === 'gewonnen' && o.annahme && o.annahme.ref && annOn() && !isRA(o)) { openRevDlg(o); return; }
     askYN('Angepasste Offerte wirklich senden?', `Die angepasste Offerte wird jetzt per E-Mail an ${cu.email} gesendet.`, 'Ja, senden', () => ACT.sendRevGo(el));
   },
+  revDlgClose: () => closeRevDlg(),
+  revDlgGo: el => { const o = objOf(el.dataset.id); if (!o) return; const v = (document.querySelector('#revDlg input[name="revRs"]:checked') || {}).value, e = document.getElementById('rvErr');
+    if (!v) { if (e) e.textContent = 'Bitte wählen, ob der Kunde neu unterschreiben soll.'; return; }
+    UI.revResign = v === 'ja' ? o.id : null; ACT.sendRevGo(el); },
   sendRevGo: async el => {
     const o = objOf(el.dataset.id), cu = custOf(o), c = objCalc(o);
     if (!cu.email) { toast('Beim Kunden fehlt die E-Mail-Adresse.', 'warning'); return; }
     if (olMissing(o)) { toast(OL_MSG, 'warning'); return; }
     if (!(c.monthly > 0) || c.bad || !o.rooms.length) { toast('Offerte ist unvollständig. Bitte zuerst anpassen.', 'warning'); return; }
     if ((o.wasch && !(o.waschPreis > 0)) || slMissing(o)) { toast('Preis für Waschservice bzw. Pauschalen fehlt.', 'warning'); return; }
-    const prevRev = o.rev || 0, mr = mailRev(o);
-    o.rev = prevRev + 1;
-    if (BE_ON) { const ap = await annPrep(o, mr); const ok = await beSendOffer(el, o, cu, ap.m, 'rev', ap.extra); if (!ok) { o.rev = prevRev; return; } }
-    o.revising = false; delete REV[o.id]; o.sent = isoDay(TODAY);
+    const prevRev = o.rev || 0, mr = mailRev(o), prevRs = o.annResign, resign = UI.revResign === o.id && o.status === 'gewonnen' && !!o.annahme; UI.revResign = null;
+    o.rev = prevRev + 1; if (resign) o.annResign = o.rev; else delete o.annResign;
+    if (BE_ON) { const ap = await annPrep(o, mr); const ok = await beSendOffer(el, o, cu, ap.m, 'rev', ap.extra); if (!ok) { o.rev = prevRev; if (prevRs) o.annResign = prevRs; else delete o.annResign; return; } }
+    closeRevDlg(); o.revising = false; delete REV[o.id]; o.sent = isoDay(TODAY);
     if (o.status === 'versendet') { o.nf = 0; o.nfDates = []; }
     else if (o.status === 'gewonnen') { o.nf = 0; o.nfDates = []; o.revOpen = true; }
-    logO(o, `Angepasste Offerte (Revision ${o.rev}) an ${cu.email} ${BE_ON ? 'gesendet' : 'vorbereitet'}${['versendet', 'gewonnen'].includes(o.status) ? ', Nachfassung startet neu' : ''}`); save(); toast(`Angepasste Offerte gesendet · Rev. ${o.rev}`, 'sent');
+    logO(o, `Angepasste Offerte (Revision ${o.rev}) an ${cu.email} ${BE_ON ? 'gesendet' : 'vorbereitet'}${['versendet', 'gewonnen'].includes(o.status) ? ', Nachfassung startet neu' : ''}${resign ? ', neue Unterschrift des Kunden angefordert' : ''}`); save(); toast(`Angepasste Offerte gesendet · Rev. ${o.rev}${resign ? ' · neue Unterschrift angefordert' : ''}`, 'sent');
     if (o.status === 'gewonnen' && o.ordner && o.ordner.url) startOrdner(o, false, true);
     if (UI.view === 'doc') renderDoc(); if (UI.panel) renderPanel(true); render();
   },

@@ -14,12 +14,19 @@ const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Augu
 const longDate = iso => { const [y, m, d] = String(iso || '').split('-').map(Number); return y && m && d ? `${d}. ${MON[m - 1]} ${y}` : ''; };
 
 /* s = Kurzfassung der Offerte (ann-<nr>), r = Annahme (Name, Funktion, Unterschrift, Vertragsbeginn …), offerPdf = Buffer oder null */
+/* Neu unterzeichnete Revision: «gültig ab» statt Vertragsbeginn, dazu der Hinweis, welchen Vertrag sie ersetzt */
+function rsRows(rows, s, r) {
+  if (!r || !r.resign) return rows; const p = Array.isArray(r.prev) && r.prev.length ? r.prev[r.prev.length - 1] : null;
+  rows[0][0] = 'Gültig ab'; rows.splice(1, 0, ['Revision', 'Angepasste Offerte ' + (s.nr || '') + ' Rev. ' + (r.rev || s.rev || 0) + (p ? ', ersetzt den Reinigungsvertrag vom ' + (p.atTxt || '') + ' (Referenz ' + (p.ref || '') + ')' : '')]);
+  return rows;
+}
 const escH = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /* Vertragsseite im weichen Layout (gleiches Briefpapier, Schriften und Badges wie die Offerte) */
 function vertragHtml(s, r, n, opts) {
   const R = require('./_render'), A = R.assets();
   const ort = [s.objekt, s.adresse].filter(Boolean).join(', ');
   const rows = [['Vertragsbeginn', r.vbTxt || s.start || 'Nach Vereinbarung'], ['Leistung', 'Unterhaltsreinigung gemäss Raumbuch und Leistungsverzeichnis' + (s.reinigung ? ', ' + s.reinigung : '')], ['Monatspauschale', 'CHF ' + chfTxt(r.betrag) + ' exkl. MwSt.' + (r.variante ? ' · ' + r.variante : '')], ['Vertragsdauer', s.dauerTxt || 'Unbefristet, kündbar mit 3 Monaten Frist auf Monatsende'], ['Online angenommen', (r.atTxt || '') + ', von ' + (r.name || '') + (r.funktion ? ' (' + r.funktion + ')' : '') + (r.sig2 ? ' und ' + (r.sig2.name || '') + (r.sig2.funktion ? ' (' + r.sig2.funktion + ')' : '') : '')]];
+  rsRows(rows, s, r);
   const next = opts.nextTxt || 'Unsere Administration meldet sich für einen Besprechungstermin vor Ort bei Ihnen. Fragen beantworten wir gerne unter 0844 355 355 oder unterhalt@clean-service.ch.';
   const body = '<section class="pg" style="background:#fff url(' + A.LH + ') 0 0/100% 100% no-repeat"><div class="hd"><div class="m"><b>' + String(n).padStart(2, '0') + '&nbsp;&nbsp;Reinigungsvertrag</b><br>Offerte ' + escH(s.nr) + ' · ' + escH(s.firma) + '</div></div><div class="in sigpg">'
     + '<div class="eb">Reinigungsvertrag</div><h1>Reinigungsvertrag</h1><p style="margin:0 0 4mm">Basierend auf der Offerte ' + escH(s.nr) + (s.rev ? ' (Rev. ' + s.rev + ')' : '') + ' erteilt ' + (s.firma ? 'die ' + escH(s.firma) : 'der Auftraggeber') + ' der Clean Service Scaramuzzo AG den Auftrag für die Unterhaltsreinigung' + (ort ? ' am Objekt ' + escH(ort) : '') + '. Es gelten die Offerte, das Raumbuch, das Leistungsverzeichnis und die Allgemeinen Geschäftsbedingungen.</p>'
@@ -67,6 +74,7 @@ async function vertragPdf(s, r, offerPdf, opts = {}) {
   const rows = [['Vertragsbeginn', r.vbTxt || s.start || 'Nach Vereinbarung'], ['Leistung', 'Unterhaltsreinigung gemäss Raumbuch und Leistungsverzeichnis' + (s.reinigung ? ', ' + s.reinigung : '')],
     ['Monatspauschale', `CHF ${chfTxt(r.betrag)} exkl. MwSt.${r.variante ? ' · ' + r.variante : ''}`], ['Vertragsdauer', s.dauerTxt || 'Unbefristet, kündbar mit 3 Monaten Frist auf Monatsende'],
     ['Online angenommen', `${r.atTxt || ''}, von ${r.name || ''}${r.funktion ? ' (' + r.funktion + ')' : ''}${r.sig2 ? ' und ' + (r.sig2.name || '') + (r.sig2.funktion ? ' (' + r.sig2.funktion + ')' : '') : ''}`]];
+  rsRows(rows, s, r);
   const c1 = 52 * MM; pg.drawLine({ start: { x: X, y: y + 2 * MM }, end: { x: X + W, y: y + 2 * MM }, thickness: 1, color: TEAL });
   rows.forEach(([k, v]) => { const ls = wrap(v, F, 8.6, W - c1 - 2 * MM); const h = Math.max(1, ls.length) * 4.2 * MM + 3.2 * MM; y -= 4.4 * MM; txt(k, { b: true, sz: 8.2, y }); ls.forEach((l, i) => txt(l, { x: X + c1, y: y - i * 4.2 * MM, sz: 8.6 })); y -= h - 4.4 * MM; pg.drawLine({ start: { x: X, y: y + 0.6 * MM }, end: { x: X + W, y: y + 0.6 * MM }, thickness: 0.5, color: LINE }); });
   /* Unterschriften */
