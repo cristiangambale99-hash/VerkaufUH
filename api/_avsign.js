@@ -38,15 +38,35 @@ async function priv(b, res) {
     if (b.reset) { for (const n of ['avs-res-', 'avs-signed-', 'avs-part-']) { try { await rpc('api_asset_del', { p_name: n + key }); } catch (e) {} } }
     return res.status(200).json({ ok: true, url: urlOf(key), done: !!(await getJson('avs-res-' + key)) });
   }
-  if (b.avs === 'chat') { const s = await getJson('avs-' + key); if (s) { s.chat = b.chat && b.chat.id ? { id: String(b.chat.id), title: String(b.chat.title || '') } : null; await putJson('avs-' + key, s); } return res.status(200).json({ ok: true }); }
+  if (b.avs === 'chat') { const s = await getJson('avs-' + key); if (s) { s.chat = b.chat && b.chat.id ? { id: String(b.chat.id), title: String(b.chat.title || '') } : null; if (typeof b.bkText === 'string' && b.bkText.trim()) s.bkText = b.bkText.slice(0, 13000); await putJson('avs-' + key, s); } return res.status(200).json({ ok: true, snap: !!s }); }
+  /* Team nachträglich im Kundenchat informieren (angemeldet, auf Knopfdruck): Info und die drei Leistungsverzeichnisse, die die App vorher frisch hochlädt */
+  if (b.avs === 'inform') {
+    const s = (await getJson('avs-' + key)) || {}, chat = b.chat && b.chat.id ? { id: String(b.chat.id), title: String(b.chat.title || '') } : null;
+    const cs = { chat, objId: s.objId || String(b.objId || '').replace(/[^\w\-]/g, ''), firma: s.firma || String(b.firma || '').slice(0, 160), bkText: typeof b.bkText === 'string' && b.bkText.trim() ? b.bkText.slice(0, 13000) : s.bkText || '', nr: s.nr || String(b.nr || '').slice(0, 40) };
+    const bk = await chatSend(cs, key, nowTxt().day);
+    if (s.objId && cs.chat && cs.chat.id) { s.chat = cs.chat; try { await putJson('avs-' + key, s); } catch (e) {} }
+    return res.status(200).json({ ok: true, bk, chat: (cs.chat && cs.chat.id && cs.chat) || null });
+  }
   if (b.avs === 'manual') return manual(b, key, res);
   if (b.avs === 'res') { const r = await getJson('avs-res-' + key); if (r) delete r.sig; return res.status(200).json({ res: r || null, url: urlOf(key) }); }
   res.status(400).json({ error: 'Aktion unbekannt' });
 }
 
 /* Info an das Team und Leistungsverzeichnis ohne Preise (DE, ES, PT) in den Kundenchat */
+/* Kundenchat bestimmen, ohne dass ihn jemand suchen muss: 1. beim Vertrag hinterlegt, 2. Gruppenchat des Objekts aus dem Verkaufstool, 3. automatische Suche über den Firmennamen */
+async function chatOf(s) {
+  if (s.chat && s.chat.id) return { chat: s.chat, why: '' };
+  let firma = s.firma || '', nr = s.nr || '';
+  try { const o = s.objId ? await rpc('api_doc_get', { p_path: 'objects/' + s.objId }) : null;
+    if (o && o.bk && o.bk.chatId) return { chat: { id: String(o.bk.chatId), title: String(o.bk.title || ''), auto: true }, why: '' };
+    if (o && !firma && o.customerId) { const c = await rpc('api_doc_get', { p_path: 'customers/' + o.customerId }); firma = (c && c.firma) || ''; }
+    if (o && !nr) nr = o.nr || o.objNr || '';
+  } catch (e) {}
+  try { return await require('./_beekeeper').autoChat({ nr, firma }); } catch (e) { return { chat: null, why: String(e.message || e).slice(0, 160) }; }
+}
 async function chatSend(s, key, day) {
   let bk = { sent: [], errors: ['Kein Kundenchat hinterlegt'] };
+  if (!(s.chat && s.chat.id)) { const a = await chatOf(s); if (a.chat) s.chat = a.chat; else bk.errors = ['Kein Kundenchat gefunden' + (a.why ? ': ' + a.why : '')]; }
   if (s.chat && s.chat.id) {
     try {
       const files = [];
@@ -80,12 +100,12 @@ async function manual(b, key, res) {
   let mail = null;
   if (b.intern) {
     const priceSame = priceSameOf(s);
-    const bkTxt = !b.chat ? 'Kundenchat: Das Team wurde nicht über das Tool informiert. Bitte bei Bedarf von Hand informieren.' : !(s.chat && s.chat.id) ? 'Kundenchat: Es war kein Chat hinterlegt. Bitte das Team von Hand informieren.' : bk.errors.length ? `Kundenchat «${bk.chat}»: Nicht alles kam an. Bitte prüfen und das Team bei Bedarf von Hand informieren.\nFehler: ${bk.errors.join(' | ')}` : `Kundenchat «${bk.chat}»: Die Info an das Team und das Leistungsverzeichnis in Deutsch, Spanisch und Portugiesisch sind gesendet.`;
+    const bkTxt = !b.chat ? 'Kundenchat: Das Team wurde nicht über das Tool informiert. Bitte bei Bedarf von Hand informieren.' : !(s.chat && s.chat.id) ? 'Kundenchat: Das Tool hat keinen eindeutigen Chat zu diesem Kunden gefunden' + (bk && bk.errors && bk.errors[0] ? ' (' + bk.errors[0] + ')' : '') + '. Bitte das Team von Hand informieren oder den Chat im Verkaufstool beim Vertrag wählen und «Jetzt an das Team senden» klicken.' : bk.errors.length ? `Kundenchat «${bk.chat}»: Nicht alles kam an. Bitte prüfen und das Team bei Bedarf von Hand informieren.\nFehler: ${bk.errors.join(' | ')}` : `Kundenchat «${bk.chat}»: Die Info an das Team und das Leistungsverzeichnis in Deutsch, Spanisch und Portugiesisch sind gesendet.`;
     const iText = `Guten Tag\n\nDer Anpassungsvertrag ${s.nr || ''} für ${s.firma || ''} liegt unterschrieben vor. Der Kunde hat ihn ${wegTxt} zurückgesendet, die Unterschrift wurde im Verkaufstool von Hand erfasst.${signedPdfBuf ? ' Der unterschriebene Vertrag ist angehängt.' : ''}\n\nUnterschrieben von: ${name}\nUnterschrieben am: ${atTxt}\nGültig ab: ${s.vbTxt || '–'}\n${priceSame ? 'Monatspauschale: CHF ' + chf(s.tot) + ' exkl. MwSt. (unverändert)' : 'Neue Monatspauschale: CHF ' + chf(s.tot) + ' exkl. MwSt.'}${s.aend ? '\n\nÄnderungen:\n' + s.aend : ''}\n\n${bkTxt}\n\nAufgabe für das Admin-Team Unterhaltsreinigung: ${priceSame ? 'Die Monatspauschale bleibt unverändert, für die Fakturierung ist in Aduna nichts anzupassen. Bitte die übrigen Änderungen aus dem Vertrag ab dem Gültigkeitsdatum in Aduna nachführen.' : 'Bitte die neue Monatspauschale ab dem Gültigkeitsdatum in Aduna für die Fakturierung anpassen.'}`;
     const att = signedPdfBuf ? [{ filename: 'Anpassungsvertrag_' + String(s.nr || key).replace(/[^\w\-]/g, '_') + '.pdf', content: signedPdfBuf.toString('base64') }] : undefined;
     try { await sendMail(Object.assign({ to: internTo(), subject: `Anpassungsvertrag unterzeichnet: ${s.nr || ''} · ${s.firma || ''}`, text: iText, kind: 'av-sign-intern', objectId: s.objId, lang: 'de', nocopy: true }, att ? { attachments: att } : {})); mail = true; } catch (e) { console.error('avsign manual mail', e && e.message); mail = false; }
   }
-  res.status(200).json({ ok: true, signed, bk, mail });
+  res.status(200).json({ ok: true, signed, bk, mail, chat: (s.chat && s.chat.id && s.chat) || null });
 }
 
 /* ---------- Unterschriebenes PDF: Vertragsseite neu mit Unterschrift, dahinter die Beilagen unverändert ---------- */
@@ -160,21 +180,12 @@ async function pub(b, req, res) {
     await putJson('avs-res-' + key, RS.length > 1 ? Object.assign({}, r, { name: names, funktion: '', email: mails.join(', '), sig: undefined, zwei: true }) : r);
     const pubR = { at: now.day, atTxt: now.txt, name: RS.length > 1 ? names : name, funktion: RS.length > 1 ? '' : funktion, email: mails.join(', '), ref, pdf: urlOf(key) + '/vertrag', tot: +s.tot || 0, vbTxt: s.vbTxt || '' };
     /* 2. Kundenchat: Info in drei Sprachen und das Leistungsverzeichnis ohne Preise (DE, ES, PT) */
-    let bk = { sent: [], errors: ['Kein Kundenchat hinterlegt'] };
-    if (s.chat && s.chat.id) {
-      try {
-        const files = [];
-        for (const l of ['de', 'es', 'pt']) { const a = await assetBytes('avs-lv-' + l + '-' + key); if (a) files.push({ name: 'Leistungsverzeichnis_' + (s.nr || key) + '_' + l.toUpperCase() + '.pdf', buf: a.buf, label: 'Leistungsverzeichnis ' + LVNAME[l] }); }
-        bk = await require('./_beekeeper').sendToChat(s.chat.id, s.bkText || '', files);
-        if (files.length < 3) bk.errors.push('Es lagen nur ' + files.length + ' von 3 Leistungsverzeichnissen bereit');
-      } catch (e) { bk = { sent: [], errors: ['Beekeeper: ' + String(e.message || e).slice(0, 200)] }; }
-    }
-    bk.at = now.day; bk.chat = (s.chat && s.chat.title) || '';
+    const bk = await chatSend(s, key, now.day);   /* findet den Kundenchat selbst, wenn keiner hinterlegt ist */
     /* 3. Status im Verkaufstool */
     try {
       const o = s.objId ? await rpc('api_doc_get', { p_path: 'objects/' + s.objId }) : null;
       if (o && o.id) {
-        o.av = Object.assign(o.av || {}, { signed: pubR, bk }); delete o.av.part; o.log = o.log || []; o.upd = Date.now();
+        o.av = Object.assign(o.av || {}, { signed: pubR, bk }); if (s.chat && s.chat.id && !(o.av.chat && o.av.chat.id)) o.av.chat = s.chat; delete o.av.part; o.log = o.log || []; o.upd = Date.now();
         o.log.push([now.day, `Anpassungsvertrag ${s.nr || ''} online unterzeichnet von ${RS.length > 1 ? names : name + (funktion ? ' (' + funktion + ')' : '')}`]);
         o.log.push([now.day, bk.errors.length ? 'Kundenchat: ' + (bk.sent.length ? bk.sent.length + ' Nachrichten gesendet, ' : '') + 'Fehler: ' + bk.errors.join(' | ') : `Kundenchat «${bk.chat}»: Info und ${Math.max(0, bk.sent.length - 1)} Leistungsverzeichnisse gesendet`]);
         await rpc('api_doc_put', { p_path: 'objects/' + o.id, p_data: o });
@@ -188,7 +199,7 @@ async function pub(b, req, res) {
       : `${s.gruss || 'Sehr geehrte Damen und Herren'}\n\nHerzlichen Dank für Ihre Unterschrift. Die Anpassung gilt ab ${s.vbTxt || 'dem vereinbarten Datum'}. Unser Reinigungsteam ist informiert.\n\nIm Anhang finden Sie den von beiden Seiten unterzeichneten Anpassungsvertrag mit dem angepassten Leistungsverzeichnis (Referenz ${ref}).\n\nFreundliche Grüsse`;
     try { await sendMail({ to, subject: 'Ihr Anpassungsvertrag · ' + (s.nr || ''), text: kText, kind: 'av-sign', objectId: s.objId, attachments: att, lang: 'de' }); } catch (e) { console.error('avsign mail kunde', e && e.message); }
     const intern = [E.MAIL_REPLY_TO ? String(E.MAIL_REPLY_TO).replace(/^.*<([^>]+)>.*$/, '$1') : 'unterhalt@clean-service.ch'].filter(isMail);
-    const bkTxt = !(s.chat && s.chat.id) ? 'Kundenchat: Es war kein Chat hinterlegt. Bitte das Team von Hand informieren.' : bk.errors.length ? `Kundenchat «${bk.chat}»: Nicht alles kam an. Bitte prüfen und das Team bei Bedarf von Hand informieren.\nFehler: ${bk.errors.join(' | ')}` : `Kundenchat «${bk.chat}»: Die Info an das Team und das Leistungsverzeichnis in Deutsch, Spanisch und Portugiesisch sind gesendet.`;
+    const bkTxt = !(s.chat && s.chat.id) ? 'Kundenchat: Das Tool hat keinen eindeutigen Chat zu diesem Kunden gefunden' + (bk && bk.errors && bk.errors[0] ? ' (' + bk.errors[0] + ')' : '') + '. Bitte das Team von Hand informieren oder den Chat im Verkaufstool beim Vertrag wählen und «Jetzt an das Team senden» klicken.' : bk.errors.length ? `Kundenchat «${bk.chat}»: Nicht alles kam an. Bitte prüfen und das Team bei Bedarf von Hand informieren.\nFehler: ${bk.errors.join(' | ')}` : `Kundenchat «${bk.chat}»: Die Info an das Team und das Leistungsverzeichnis in Deutsch, Spanisch und Portugiesisch sind gesendet.`;
     /* Anpassung ohne Preisänderung (Betrag 0 und keine weiteren Pauschalen), z. B. nur neue Anschrift */
     const priceSame = !(+s.erweiterung) && !(Array.isArray(s.extras) && s.extras.some(x => +(x && x.b)));
     const iText = `Guten Tag\n\nDer Anpassungsvertrag ${s.nr || ''} für ${s.firma || ''} wurde soeben online unterzeichnet. Der unterschriebene Vertrag ist angehängt und beim Kunden.\n\nUnterschrieben von: ${RS.map(x => x.name + (x.funktion ? ', ' + x.funktion : '') + ' (' + x.email + ')').join(' und ')}\nGültig ab: ${s.vbTxt || '–'}\n${priceSame ? 'Monatspauschale: CHF ' + chf(s.tot) + ' exkl. MwSt. (unverändert)' : 'Neue Monatspauschale: CHF ' + chf(s.tot) + ' exkl. MwSt.'}${s.aend ? '\n\nÄnderungen:\n' + s.aend : ''}\n\n${bkTxt}\n\nAufgabe für das Admin-Team Unterhaltsreinigung: ${priceSame ? 'Die Monatspauschale bleibt unverändert, für die Fakturierung ist in Aduna nichts anzupassen. Bitte die übrigen Änderungen aus dem Vertrag ab dem Gültigkeitsdatum in Aduna nachführen.' : 'Bitte die neue Monatspauschale ab dem Gültigkeitsdatum in Aduna für die Fakturierung anpassen.'}`;

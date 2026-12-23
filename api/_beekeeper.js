@@ -146,6 +146,7 @@ module.exports = async (b, res) => {
       const r = await findChats(q);
       return res.status(200).json({ ok: true, chats: r.chats.slice(0, 20), via: r.via, tried: r.tried });
     }
+    if (act === 'chatAuto') { const a = await autoChat({ nr: b.nr, firma: b.firma }); return res.status(200).json({ ok: true, chat: a.chat, why: a.why }); }
     if (act === 'chatCheck') {
       const id = chatIdOf(b.chatId); if (!id) return fail(res, 'Chat-ID oder Link fehlt');
       const g = await call('GET', '/api/2/chats/groups/' + encodeURIComponent(id));
@@ -235,5 +236,19 @@ async function sendToChat(chatId, text, files) {
   }
   return { sent, errors };
 }
+/* Kundenchat automatisch finden: über den Firmennamen (ohne Rechtsform). Nur ein eindeutiger Treffer zählt; bei mehreren entscheidet die Objektnummer im Chat-Titel.
+   Lieber kein Chat als der falsche: Bei 0 oder mehreren Treffern ohne klare Zuordnung gibt es keinen Chat und einen Grund. */
+async function autoChat({ nr, firma }) {
+  if (!TOKEN() || !E.BEEKEEPER_URL) return { chat: null, why: 'Beekeeper ist nicht eingerichtet' };
+  const core = String(firma || '').replace(/\b(AG|GmbH|SA|S\.A\.|Sàrl|Sarl|KlG|KG|Genossenschaft|Stiftung|Verein|Inc\.?|Ltd\.?)\b/gi, ' ').replace(/[&+]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (norm(core).join('').length < 3) return { chat: null, why: 'Kein Firmenname für die Suche' };
+  let r; try { r = await findChats(core); } catch (e) { return { chat: null, why: 'Suche fehlgeschlagen: ' + String(e.message || e).slice(0, 120) }; }
+  const c = r.chats || [], n = String(nr || '').trim(), hasNr = t => n.length >= 3 && new RegExp('(^|[^0-9A-Za-z])' + n.replace(/[^\w]/g, '\\$&') + '($|[^0-9A-Za-z])').test(String(t || ''));
+  const pick = x => ({ chat: { id: String(x.id), title: String(x.title || ''), auto: true }, why: '' });
+  if (c.length === 1) return pick(c[0]);
+  if (c.length > 1) { const byNr = c.filter(x => hasNr(x.title)); if (byNr.length === 1) return pick(byNr[0]); return { chat: null, why: c.length + ' Chats passen zu «' + core + '», keiner eindeutig' }; }
+  return { chat: null, why: 'Kein Chat mit «' + core + '» im Titel gefunden (das Tool sieht nur Chats, in denen es Mitglied ist)' };
+}
+module.exports.autoChat = autoChat;
 module.exports.sendToChat = sendToChat;
 module.exports.chatIdOf = chatIdOf;

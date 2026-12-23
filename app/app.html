@@ -4093,7 +4093,8 @@ function renderAvMask(el, o) {
   }
   const f = (id, label, key, attrs = '', type = 'text') => `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="${type}" data-avc="${key}" value="${esc(n(d[key]))}" ${attrs} autocomplete="off"></div>`;
   const RF = {}, L = (() => { const r = avChgRows(o, 'de', df, RF), f = x => x[0] + ': ' + x[1]; return { add: r.add.map(f), del: r.del.map(f), chg: r.chg.map(f) }; })(); UI.avRefs = RF;
-  const tot = avcTot(d), ch = o.av.chat, uc = UI.avChat || {}, sg = o.av.signed, bk = o.av.bk;
+  if (!o.av.chat && BE_ON && !(UI.avAuto || {})[o.id]) { (UI.avAuto = UI.avAuto || {})[o.id] = 'busy'; avChatAuto(o.id); }
+  const tot = avcTot(d), ch = o.av.chat, uc = UI.avChat || {}, sg = o.av.signed, bk = o.av.bk, auS = (UI.avAuto || {})[o.id];
   el.innerHTML = head + `<div class="content">${back}${steps}<div class="form" style="max-width:880px">
     ${sg ? `<div class="card fsec"><h2>Unterschrieben</h2><div class="infobox">${ico('i-ok')}<div>${sg.manual ? `Von Hand erfasst: unterzeichnet am <b>${esc(sg.atTxt || fmtDay(sg.at))}</b> von <b>${esc(sg.name)}</b>, eingegangen ${sg.weg === 'post' ? 'per Post' : 'per E-Mail'}.` : `Unterzeichnet am <b>${esc(sg.atTxt || fmtDay(sg.at))}</b> von <b>${esc(sg.name)}${sg.funktion ? ', ' + esc(sg.funktion) : ''}</b> (${esc(sg.email || '')}).`} ${sg.pdf ? `<a href="${esc(sg.pdf)}" target="_blank" rel="noopener">Unterschriebenen Vertrag öffnen</a>` : ''}</div></div>${bk ? `<div class="${bk.errors && bk.errors.length ? 'warnbox' : 'infobox'}" style="margin-top:10px">${ico(bk.errors && bk.errors.length ? 'i-warn' : 'i-ok')}<div><b>Kundenchat${bk.chat ? ' «' + esc(bk.chat) + '»' : ''}:</b> ${bk.errors && bk.errors.length ? 'Nicht alles kam an. ' + esc(bk.errors.join(' | ')) + ' Bitte das Team bei Bedarf von Hand informieren.' : 'Info an das Team und Leistungsverzeichnis in Deutsch, Spanisch und Portugiesisch gesendet.'}</div></div>` : ''}<p class="muted small" style="margin:12px 0 8px">Dieser Stand ist die neue Ausgangslage des Kunden und steht unter «Kunden». Eine weitere Anpassung startet von hier, ohne das Leistungsverzeichnis neu einzulesen.</p><button type="button" class="btn btn-p" data-act="avAgain" data-id="${o.id}">${ico('i-plus')}Neue Anpassung starten</button></div>` : ''}
     ${(o.av.hist || []).length ? `<div class="card fsec"><h2>Frühere Anpassungen</h2>${o.av.hist.map(h => `<div class="vl"><span>${esc(h.titel || 'Anpassung')} · unterzeichnet am ${esc(fmtDay(h.signed && h.signed.at))}${h.signed && h.signed.name ? ' von ' + esc(h.signed.name) : ''}</span><span>${h.tot ? 'CHF ' + fmtN(h.tot, 2) + ' / Monat' : ''}${h.signed && h.signed.pdf ? ` · <a href="${esc(h.signed.pdf)}" target="_blank" rel="noopener">PDF</a>` : ''}</span></div>`).join('')}</div>` : ''}
@@ -4111,9 +4112,9 @@ function renderAvMask(el, o) {
       ${(d.extras || []).map((x, i) => `<div class="frow" style="grid-template-columns:1fr 180px auto;align-items:end"><div class="field"><label for="acXn${i}">Weitere Monatspauschale: Bezeichnung</label><input id="acXn${i}" data-avx="${i}|n" value="${esc(n(x.n))}" placeholder="z. B. Waschservice" autocomplete="off"></div><div class="field"><label for="acXb${i}">Betrag pro Monat</label><input id="acXb${i}" data-avx="${i}|b" value="${esc(n(x.b))}" inputmode="decimal" placeholder="z. B. 85.00" autocomplete="off"></div><button type="button" class="btn btn-s" data-act="avxDel" data-i="${i}" aria-label="Monatspauschale entfernen" style="margin-bottom:14px">Entfernen</button></div>`).join('')}
       <div style="margin:-2px 0 12px"><button type="button" class="btn btn-s btn-sm" data-act="avxAdd">${ico('i-plus', 16)}Weitere Monatspauschale (z. B. Waschservice)</button></div>
       <div class="infobox">${ico('i-info')}<div>Total neue Monatspauschale: <b id="acTot">${tot ? chf(tot, 2) : 'bitte Preise eintragen'}</b></div></div></div>
-    <div class="card fsec"><h2>Kundenchat in Beekeeper</h2><p class="hint">Sobald der Kunde unterschrieben hat, gehen eine Info an das Team und das angepasste Leistungsverzeichnis ohne Preise in Deutsch, Spanisch und Portugiesisch in diesen Chat.</p>
-      ${ch ? `<div class="infobox">${ico('i-ok')}<div>Gewählter Chat: <b>${esc(ch.title || ch.id)}</b> <button type="button" class="lnk" data-act="avChatClear">ändern</button></div></div>`
-        : `<div class="frow" style="grid-template-columns:1fr auto;align-items:end"><div class="field"><label for="avChatQ">Chat nach Namen suchen</label><input id="avChatQ" value="${esc(uc.q != null ? uc.q : cu.firma || '')}" autocomplete="off"></div><button type="button" class="btn btn-s" data-act="avChatFind" style="margin-bottom:14px"><span class="ld" data-loader></span>Suchen</button></div>
+    <div class="card fsec"><h2>Kundenchat in Beekeeper</h2><p class="hint">${sg ? 'Der Vertrag ist unterschrieben. Mit dem Knopf gehen die Info an das Team und das angepasste Leistungsverzeichnis ohne Preise in Deutsch, Spanisch und Portugiesisch in den Chat des Kunden.' : 'Sobald der Kunde unterschrieben hat, gehen automatisch eine Info an das Team und das angepasste Leistungsverzeichnis ohne Preise in Deutsch, Spanisch und Portugiesisch in den Chat des Kunden. Das Tool erkennt den Chat selbst, du musst nichts wählen.'}</p>
+      ${ch ? `<div class="infobox">${ico('i-ok')}<div>${ch.auto ? 'Automatisch erkannter Chat' : 'Gewählter Chat'}: <b>${esc(ch.title || ch.id)}</b> <button type="button" class="lnk" data-act="avChatClear">ändern</button></div></div>${sg && BE_ON ? `<div style="margin-top:12px"><button type="button" class="btn btn-p${UI.avInf === o.id ? ' busy' : ''}" data-act="avInform" ${UI.avInf === o.id ? 'disabled' : ''}><span class="ld" data-loader></span>${ico('i-send', 16)}${bk && bk.sent && bk.sent.length && !(bk.errors && bk.errors.length) ? 'Nochmals an das Team senden' : 'Jetzt an das Team senden'}</button>${UI.avInf === o.id ? '<span class="small muted" style="margin-left:10px">Leistungsverzeichnisse werden erstellt und gesendet …</span>' : ''}</div>` : ''}`
+        : `${auS === 'busy' ? `<div class="infobox" style="margin-bottom:12px">${ico('i-info')}<div>Das Tool sucht den Chat des Kunden …</div></div>` : auS && auS !== 'ok' ? `<div class="warnbox" style="margin-bottom:12px">${ico('i-warn')}<div><b>Kein eindeutiger Chat gefunden.</b> ${esc(auS)}. Bitte hier einmal von Hand wählen, sonst kann das Team nicht automatisch informiert werden.</div></div>` : ''}<div class="frow" style="grid-template-columns:1fr auto;align-items:end"><div class="field"><label for="avChatQ">Chat nach Namen suchen</label><input id="avChatQ" value="${esc(uc.q != null ? uc.q : cu.firma || '')}" autocomplete="off"></div><button type="button" class="btn btn-s" data-act="avChatFind" style="margin-bottom:14px"><span class="ld" data-loader></span>Suchen</button></div>
         ${(uc.res || []).length ? `<div class="chips" style="margin-bottom:10px">${uc.res.map(c => `<button type="button" class="chip" data-act="avChatPick" data-id="${esc(c.id)}" data-t="${esc(c.title)}">${esc(c.title)}</button>`).join('')}</div>` : ''}
         ${uc.msg ? `<div class="warnbox" style="margin-bottom:10px">${ico('i-warn')}<div>${esc(uc.msg)}</div></div>` : ''}
         <div class="frow" style="grid-template-columns:1fr auto;align-items:end"><div class="field"><label for="avChatId">Oder Link bzw. ID des Chats aus Beekeeper einfügen</label><input id="avChatId" placeholder="https://clean-service.ch.beekeeper.io/…" autocomplete="off"></div><button type="button" class="btn btn-s" data-act="avChatCheck" style="margin-bottom:14px"><span class="ld" data-loader></span>Prüfen</button></div>`}</div>
@@ -4136,10 +4137,43 @@ function avManHtml(o, d) {
     <p class="hint" style="margin:8px 0 10px">Hat der Kunde den Vertrag ausserhalb des Links unterschrieben, hier erfassen. Der Vertrag wechselt auf «Unterschrieben», die Nachfassung stoppt und der Stand wird zur neuen Ausgangslage unter «Kunden».</p>
     <div class="frow"><div class="field"><label for="amN">Unterschrieben von</label><input id="amN" value="${esc(who)}" autocomplete="off"></div><div class="field"><label for="amD">Unterschrieben am</label><input id="amD" type="date" value="${isoDay(TODAY)}" max="${isoDay(TODAY)}"></div></div>
     <div class="frow"><div class="field"><label for="amW">Eingegangen</label><select id="amW"><option value="mail">per E-Mail</option><option value="post">per Post</option></select></div>${srv ? `<div class="field"><label for="amF">Unterschriebener Vertrag als PDF (freiwillig)</label><input id="amF" type="file" accept="application/pdf,.pdf"></div>` : '<div></div>'}</div>
-    ${srv ? `<label style="display:flex;gap:8px;align-items:flex-start;margin:2px 0 8px"><input type="checkbox" id="amC" ${o.av.chat ? 'checked' : 'disabled'}><span>Team im Kundenchat informieren: Info und Leistungsverzeichnis in Deutsch, Spanisch und Portugiesisch${o.av.chat ? ' an «' + esc(o.av.chat.title || o.av.chat.id) + '»' : ' (kein Kundenchat gewählt)'}</span></label>
+    ${srv ? `<label style="display:flex;gap:8px;align-items:flex-start;margin:2px 0 8px"><input type="checkbox" id="amC" checked><span>Team im Kundenchat informieren: Info und Leistungsverzeichnis in Deutsch, Spanisch und Portugiesisch${o.av.chat ? ' an «' + esc(o.av.chat.title || o.av.chat.id) + '»' : ' (das Tool sucht den Chat des Kunden selbst)'}</span></label>
     <label style="display:flex;gap:8px;align-items:flex-start;margin:0 0 10px"><input type="checkbox" id="amI" checked><span>Meldung an unterhalt@ senden, damit das Admin-Team die Anpassung in Aduna nachführt</span></label>`
       : `<div class="infobox" style="margin-bottom:10px">${ico('i-info')}<div>Dieser Vertrag ging nicht über das Tool zur Unterschrift. Es wird nur der Status gesetzt. Bitte das Reinigungsteam und das Admin-Team von Hand informieren.</div></div>`}
     <button type="button" class="btn btn-p" data-act="avManSign"><span class="ld" data-loader></span>${ico('i-ok', 16)}Als unterschrieben erfassen</button></details>`;
+}
+/* Kundenchat wählen oder entfernen. Liegt der Vertrag schon beim Kunden, erfährt es auch der Server (samt aktueller Nachricht), damit nach der Unterschrift alles in den Chat geht. */
+/* Kundenchat automatisch bestimmen: Gruppenchat des Objekts aus dem Verkaufstool, sonst Suche über den Firmennamen (nur ein eindeutiger Treffer zählt) */
+async function avChatAuto(id) {
+  const o = objOf(id); if (!o || !o.av) return; let chat = null, why = '';
+  if (o.bk && o.bk.chatId) chat = { id: String(o.bk.chatId), title: String(o.bk.title || ''), auto: true };
+  else { try { const j = await bkCall({ action: 'chatAuto', nr: String((o.av.draft || {}).ref || o.nr || o.objNr || ''), firma: custOf(o).firma || '' }); chat = j.chat || null; why = j.why || ''; } catch (e) { why = String(e.message || e); } }
+  const o2 = objOf(id) || o; (UI.avAuto = UI.avAuto || {})[id] = chat ? 'ok' : (why || 'kein Treffer');
+  if (chat && !(o2.av.chat && o2.av.chat.id)) { if (curObj() && curObj().id === id) return avChatSet(chat, true); o2.av.chat = chat; save(); }
+  if (curObj() && curObj().id === id && UI.view === 'bes') renderBes();
+}
+async function avChatSet(chat, auto) {
+  const o = curObj(); if (!o || !o.av) return;
+  o.av.chat = chat && chat.id ? Object.assign({ id: String(chat.id), title: String(chat.title || '') }, auto ? { auto: true } : {}) : null; UI.avChat = null; save(); renderBes();
+  if (BE_ON && o.av.sent && o.av.sent.sign && !o.av.signed) {
+    try { const d = o.av.draft || {}, r = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ avs: 'chat', key: avKey(o), chat: o.av.chat, bkText: avBkText(o, avDate(d.vb) || 'Vereinbarung', avDiff(o), d.vb) }) }); if (!r.ok) throw new Error('HTTP ' + r.status);
+      logO(o, o.av.chat ? 'Kundenchat «' + (o.av.chat.title || o.av.chat.id) + '» für den Anpassungsvertrag ' + (auto ? 'automatisch erkannt' : 'gewählt') : 'Kundenchat für den Anpassungsvertrag entfernt'); save(); if (!auto) toast(o.av.chat ? 'Kundenchat gespeichert. Nach der Unterschrift wird das Team dort informiert.' : 'Kundenchat entfernt', 'check'); }
+    catch (e) { if (!auto) toast('Der Chat ist gewählt, konnte aber nicht beim Vertrag hinterlegt werden: ' + (e.message || e), 'warn'); }
+  }
+}
+/* Team nachträglich informieren: frische Leistungsverzeichnisse hochladen, dann Info und PDFs in den gewählten Chat */
+async function avInformGo(id) {
+  const o = objOf(id); if (!o || !o.av) return; const d = Object.assign({}, o.av.draft || {}, UI.avc || {});
+  UI.avInf = id; renderBes(); BE_BUSY++;
+  try { const key = avKey(o);
+    for (const lang of ['de', 'es', 'pt']) await avUp(key, 'lv-' + lang, await lvTeamPdf(o, lang, d.vb));
+    const r = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ avs: 'inform', key, nr: String(d.ref || o.nr || ''), objId: o.id, firma: custOf(o).firma || '', chat: o.av.chat, bkText: avBkText(o, avDate(d.vb) || 'Vereinbarung', avDiff(o), d.vb) }) }), j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.bk) throw new Error(j.error || 'HTTP ' + r.status);
+    const o2 = objOf(id) || o, bk = j.bk; o2.av.bk = bk; if (j.chat && j.chat.id && !(o2.av.chat && o2.av.chat.id)) o2.av.chat = j.chat;
+    logO(o2, bk.errors && bk.errors.length ? 'Kundenchat: ' + (bk.sent && bk.sent.length ? bk.sent.length + ' Nachrichten gesendet, ' : '') + 'Fehler: ' + bk.errors.join(' | ') : `Kundenchat «${bk.chat}»: Info und ${Math.max(0, (bk.sent || []).length - 1)} Leistungsverzeichnisse nachträglich gesendet`); save();
+    toast(bk.errors && bk.errors.length ? 'Nicht alles kam im Chat an. Details stehen beim Vertrag.' : 'Das Team ist im Kundenchat informiert', bk.errors && bk.errors.length ? 'warn' : 'check');
+  } catch (e) { console.error(e); toast('Senden in den Kundenchat fehlgeschlagen: ' + (e.message || e), 'warn'); }
+  BE_BUSY--; UI.avInf = null; renderBes();
 }
 async function avUp(key, part, bytes) { const CH = 600000, tot = Math.max(1, Math.ceil(bytes.length / CH)); for (let i = 0; i < tot; i++) { const r = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ avs: 'up', key, part, idx: i, total: tot, b64: b64OfBytes(bytes.subarray(i * CH, (i + 1) * CH)) }) }); if (!r.ok) throw new Error('Übertragung ' + part + ' fehlgeschlagen'); } }
 async function avSignSend(el) {
@@ -4168,7 +4202,7 @@ async function avSignSend(el) {
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
     const o2 = objOf(o.id) || o; o2.av = Object.assign(o2.av || {}, { sent: Object.assign({ at: isoDay(TODAY), to, sign: true }, two ? { to2 } : {}), nf: 0, nfDates: [], nfIntern: null, sign: { url: j0.url }, draft: Object.assign({}, o2.av.draft || {}, { ref: d.ref, vb: d.vb, bestehend: d.bestehend, erweiterung: d.erweiterung, extras: d.extras || [], titel: d.titel }) }); delete o2.av.signed; delete o2.av.bk; delete o2.av.part;
     logO(o2, `Anpassungsvertrag ${d.ref} zur Online-Unterschrift an ${to} gesendet` + (o2.av.chat ? '' : ' (ohne Kundenchat)')); save();
-    toast('Anpassungsvertrag gesendet an ' + to, 'sent'); d.ok = 'Zur Unterschrift gesendet an ' + to + '.' + (o2.av.chat ? '' : ' Es ist noch kein Kundenchat gewählt: Nach der Unterschrift geht dann nichts in Beekeeper.');
+    toast('Anpassungsvertrag gesendet an ' + to, 'sent'); d.ok = 'Zur Unterschrift gesendet an ' + to + '.' + (o2.av.chat ? '' : ' Es ist kein Kundenchat hinterlegt: Nach der Unterschrift sucht das Tool den Chat selbst über den Firmennamen.');
   } catch (e) { console.error(e); d.err = 'Senden fehlgeschlagen: ' + (e.message || e); }
   BE_BUSY--; renderBes();
 }
@@ -4801,6 +4835,10 @@ const ACT = {
     try { const j = await bkCall({ action: 'chatFind', q }); if (!j.ok) UI.avChat.msg = j.error || 'Suche nicht möglich.'; else { UI.avChat.res = j.chats || []; if (!UI.avChat.res.length) UI.avChat.msg = 'Kein Chat mit diesem Namen gefunden. Das Tool sieht nur Chats, in denen es Mitglied ist. Bitte den Link des Chats unten einfügen.'; } } catch (e) { UI.avChat.msg = 'Suche fehlgeschlagen: ' + (e.message || e); }
     renderBes(); },
   avChatPick: el => avChatSet({ id: el.dataset.id, title: el.dataset.t }),
+  avInform: el => { const o = curObj(); if (!o || !o.av || !o.av.signed) return; const bk = o.av.bk, was = bk && bk.sent && bk.sent.length && !(bk.errors && bk.errors.length);
+    const go = () => avInformGo(o.id);
+    if (was) return askYN('Nochmals an das Team senden?', 'Die Info und die Leistungsverzeichnisse wurden am ' + fmtDay(bk.at) + ' bereits in den Chat «' + (bk.chat || '') + '» gesendet. Das Team erhält alles ein zweites Mal.', 'Nochmals senden', go);
+    askYN('Jetzt an das Team senden?', (o.av.chat ? 'In den Chat «' + (o.av.chat.title || o.av.chat.id) + '»' : 'In den Kundenchat (das Tool sucht ihn über den Firmennamen)') + ' gehen die Info, was sich ändert (Deutsch, Spanisch, Portugiesisch), und das Leistungsverzeichnis ohne Preise in den drei Sprachen.', 'Jetzt senden', go); },
   avChatCheck: async el => { const v = (($('#avChatId') || {}).value || '').trim(); UI.avChat = Object.assign(UI.avChat || {}, { msg: '' }); if (!v) { UI.avChat.msg = 'Bitte den Link oder die ID des Chats einfügen.'; return renderBes(); } el.classList.add('busy');
     try { const j = await bkCall({ action: 'chatCheck', chatId: v }); if (j.ok && j.chat) return avChatSet(j.chat); UI.avChat.msg = j.error || 'Chat nicht gefunden.'; } catch (e) { UI.avChat.msg = 'Prüfung fehlgeschlagen: ' + (e.message || e); }
     renderBes(); },
@@ -5043,7 +5081,7 @@ const ACT = {
       if (srv) { BE_BUSY++;
         try { const key = avKey(o); if (f) await avUp(key, 'signed', new Uint8Array(await f.arrayBuffer()));
           const r = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ avs: 'manual', key, name, day, weg, pdf: !!f, chat, intern }) }), j = await r.json().catch(() => ({}));
-          if (!r.ok || !j.signed) throw new Error(j.error || 'HTTP ' + r.status); signed = j.signed; bk = j.bk || null; mail = j.mail; } finally { BE_BUSY--; } }
+          if (!r.ok || !j.signed) throw new Error(j.error || 'HTTP ' + r.status); signed = j.signed; bk = j.bk || null; mail = j.mail; if (j.chat && j.chat.id && !(o.av.chat && o.av.chat.id)) (objOf(o.id) || o).av.chat = j.chat; } finally { BE_BUSY--; } }
       else signed = { at: day, atTxt: fmtDay(day), name, funktion: '', email: '', manual: true, weg, tot: avcTot(d) || 0, vbTxt: avDate(d.vb) || '' };
       const o2 = objOf(o.id) || o; o2.av.signed = signed; if (bk) o2.av.bk = bk; else delete o2.av.bk; delete o2.av.part; o2.av.nfIntern = null;
       o2.av.draft = Object.assign({}, o2.av.draft || {}, { ref: d.ref, vb: d.vb, bestehend: d.bestehend, erweiterung: d.erweiterung, extras: d.extras || [], titel: d.titel });
