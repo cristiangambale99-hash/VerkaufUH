@@ -159,13 +159,18 @@ module.exports = async (b, res) => {
     if (act === 'desc') {
       const chat = encodeURIComponent(String(b.chatId || '')), d = String(b.description || '').slice(0, 300);
       if (!chat || !d) return fail(res, 'Chat oder Beschreibung fehlt');
-      const tries = [
-        () => call('PATCH', '/api/2/chats/groups/' + chat, { json: { description: d } }),
-        () => call('PUT', '/api/2/chats/groups/' + chat, { json: Object.assign({ description: d }, b.title ? { title: String(b.title) } : {}) }),
-      ];
-      let last = null;
-      for (const t of tries) { const r = await t(); last = r; if (r.ok) return res.status(200).json({ ok: true }); if (r.status === 401 || r.status === 403) break; }
-      return fail(res, 'Beschreibung nicht gesetzt (Status ' + (last && last.status) + '): ' + short(last || {}));
+      const tries = [() => call('PATCH', '/api/2/chats/groups/' + chat, { json: { description: d } })];
+      /* PUT ersetzt den ganzen Chat: nur wenn der Titel bekannt ist, sonst ginge er verloren */
+      if (b.title) tries.push(() => call('PUT', '/api/2/chats/groups/' + chat, { json: { description: d, title: String(b.title) } }));
+      let last = null, lied = false;
+      for (const t of tries) { const r = await t(); last = r;
+        if (r.ok) { const j = r.json && (r.json.chat || r.json.group || r.json), back = j && typeof j.description === 'string' ? j.description : null;
+          /* Beekeeper meldet «ok», hat aber einen anderen Text gespeichert: als Fehler behandeln */
+          if (back !== null && back.trim() !== d.trim()) { lied = true; last = { status: 200, json: null, text: 'Beekeeper hat den Text nicht übernommen' }; continue; }
+          return res.status(200).json({ ok: true, verified: back !== null, title: (j && (j.title || j.name)) || '' }); }
+        if (r.status === 401 || r.status === 403) break; }
+      if (lied) return fail(res, 'Beekeeper hat den Text nicht übernommen (meldet Erfolg, zeigt aber einen anderen Text)');
+      return fail(res, (last && (last.status === 401 || last.status === 403 || last.status === 404) ? 'Das Tool ist in diesem Chat nicht Mitglied oder nicht Admin' : 'Beschreibung nicht gesetzt') + ' (Status ' + (last && last.status) + '): ' + short(last || {}));
     }
 
     /* Prüfung ohne sichtbare Änderung: aktuelle Beschreibung lesen und unverändert zurückschreiben */

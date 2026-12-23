@@ -172,18 +172,65 @@ async function abschluss(p, nurIntern) {
     } catch (e) { out.push({ k: 'offerte', ok: false, t: 'Nachofferte: ' + e.message }); }
   }
 
-  /* 5. Beekeeper-Gruppenbeschreibung */
-  if (x.autoChat !== false && x.desc) {
-    const o = g.id ? await rpc('api_doc_get', { p_path: 'objects/' + g.id }).catch(() => null) : null;
-    const chat = o && o.bk && o.bk.chatId;
-    if (!chat) out.push({ k: 'chat', ok: false, t: 'Beekeeper: kein Gruppenchat im Verkaufstool eröffnet, Beschreibung nicht ergänzt' });
-    else { const j = await bk({ action: 'desc', chatId: chat, title: o.bk.title || '', description: String(x.desc).slice(0, 300) });
-      out.push({ k: 'chat', ok: !!j.ok, t: j.ok ? 'Gruppenbeschreibung im Beekeeper-Chat ergänzt' : 'Beekeeper-Beschreibung: ' + (j.error || 'fehlgeschlagen') }); }
-  }
+  /* 5. Beekeeper-Gruppenbeschreibung: gehört zu jedem Abschluss (kein Ausschalten) */
+  { const dr = await setDesc(g, x, ''); out.push(dr); out.push(await sendSummary(g, x, dr.chat)); }
 
   /* 6. Verlauf im Verkaufstool */
   await logVk(g.id, `Startgespräch abgeschlossen (${g.al || 'Besprechungstool'})` + (out.some(r => !r.ok) ? ', mit offenen Punkten' : ''));
   return out;
+}
+
+/* ---------- Gruppenbeschreibung im Kundenchat setzen ----------
+   Chat in dieser Reihenfolge: in der App angegebener Link → Chat aus dem Verkaufstool → am Gespräch verknüpfter Chat → automatische Suche (Firma, Objektnummer).
+   Liefert immer genau ein Ergebnis mit k: 'chat'; bei Erfolg auch den Chat, damit die App ihn am Gespräch speichert. */
+async function setDesc(g, x, link) {
+  const BK = require('./_beekeeper'), d = String((x || {}).desc || '').slice(0, 300);
+  if (!d) return { k: 'chat', ok: false, t: 'Gruppenbeschreibung: kein Text vorhanden, bitte Protokoll öffnen und erneut setzen' };
+  const o = g.id ? await rpc('api_doc_get', { p_path: 'objects/' + g.id }).catch(() => null) : null;
+  let chat = null, why = '';
+  if (link) { const id = BK.chatIdOf(link); if (id) chat = { id, title: '' }; else return { k: 'chat', ok: false, t: 'Gruppenbeschreibung: Im eingegebenen Link wurde keine Chat-ID gefunden' }; }
+  if (!chat && o && o.bk && o.bk.chatId) chat = { id: String(o.bk.chatId), title: o.bk.title || '' };
+  if (!chat && g.bkChat && g.bkChat.id) chat = { id: String(g.bkChat.id), title: g.bkChat.title || '' };
+  if (!chat) { const a = await BK.autoChat({ nr: g.objNr, firma: g.firma }).catch(e => ({ chat: null, why: String(e.message || e) })); if (a.chat) chat = { id: a.chat.id, title: a.chat.title || '' }; else why = a.why || ''; }
+  if (!chat) return { k: 'chat', ok: false, t: 'Gruppenbeschreibung NICHT gesetzt: Kundenchat nicht gefunden' + (why ? ' (' + why + ')' : '') + '. Bitte im Protokoll den Chat-Link eingeben und erneut setzen.' };
+  let j = await bk({ action: 'desc', chatId: chat.id, title: chat.title, description: d });
+  if (!j.ok) { await new Promise(r => setTimeout(r, 1500)); j = await bk({ action: 'desc', chatId: chat.id, title: chat.title, description: d }); }   /* ein zweiter Versuch */
+  if (!j.ok) return { k: 'chat', ok: false, chat, t: 'Gruppenbeschreibung NICHT gesetzt' + (chat.title ? ' im Chat «' + chat.title + '»' : '') + ': ' + (j.error || 'fehlgeschlagen') };
+  if (!chat.title && j.title) chat.title = j.title;
+  return { k: 'chat', ok: true, chat, t: 'Gruppenbeschreibung im Beekeeper-Chat' + (chat.title ? ' «' + chat.title + '»' : '') + ' gesetzt' + (j.verified ? ' und von Beekeeper bestätigt' : '') };
+}
+
+/* ---------- Zusammenfassung des Startgesprächs als Nachricht im Kundenchat ----------
+   Ohne Preise, Spezialreinigungen und Waschservice-Beträge (die Mitarbeitenden lesen mit). Leere Zeilen fallen weg. */
+function summaryText(g, x) {
+  const P = g.prot || {}, L = [];
+  const zeit = P.zeitExakt ? P.zeitExakt : P.zeit === 'Andere' ? P.zeitAndere : P.zeit;
+  const a = +(P.aufwand || g.aufwand) || 0, tage = (P.tage || g.tage || []).map(t => TAG[t] || t).join(' und ');
+  const nf = (P.notfall || [])[P.notfallPrio || 0], keys = (P.keys || []).filter(k => k.marke || k.nr);
+  const wo = (v, b) => [v && v !== 'Andere' ? v : '', b].filter(Boolean).join(', ');
+  const para = arr => { const z = arr.filter(Boolean); if (z.length) L.push(z.join('\n')); };
+  L.push(`📋 Startgespräch ${g.firma || ''} abgeschlossen\n${g.al || 'Die Abteilungsleitung'} war am ${dShort(P.termin) || 'Termin'} vor Ort. Hier das Wichtigste für euch:`);
+  para([`🗓 Start: ${dLong(P.start) || 'noch offen'}${P.startZeit ? ', ' + P.startZeit + ' Uhr' : ''}`,
+    `🔁 Reinigung: ${[P.freq || g.freq, tage, zeit, a ? String(a).replace('.', ',') + ' h pro Reinigung' : ''].filter(Boolean).join(', ')}`,
+    (x && x.team) ? `👤 Team: ${x.team}` : '']);
+  para([keys.length ? `🔑 Schlüssel: ${keys.map(k => [k.marke, k.nr].filter(Boolean).join(' ')).join('; ')}` : '',
+    `🚨 Alarm: ${P.alarm === 'Ja' ? 'Ja' + (P.alarmHinweis ? ', ' + P.alarmHinweis : '') : 'Keine Alarmanlage'}`,
+    nf && nf.t ? `📞 Notfall: ${[nf.n, nf.t].filter(Boolean).join(', ')}` : '']);
+  para([wo(P.putzraum, P.putzraumBem) ? `🧹 Putzraum: ${wo(P.putzraum, P.putzraumBem)}` : '',
+    `🧴 Material: ${P.material === 'Kunde' ? 'Verbrauchsmaterial stellt der Kunde' : 'Verbrauchsmaterial von Clean Service'}${(P.lieferung || '') ? ', Lieferung ' + P.lieferung : ''}`,
+    (wo(P.container, P.containerBem) || P.entsorgung) ? `♻️ Entsorgung: ${[wo(P.container, P.containerBem) ? 'Container ' + wo(P.container, P.containerBem) : '', P.entsorgung ? 'Karton/Papier/PET ' + P.entsorgung + (P.entsorgungBem ? ' (' + P.entsorgungBem + ')' : '') : ''].filter(Boolean).join(', ')}` : '']);
+  para([P.schaeden === 'Ja' ? '⚠️ Schäden: vorhanden, siehe Schadenprotokoll' : '', P.material2 ? `ℹ️ Besonderes: ${P.material2}` : '']);
+  L.push('Alle Angaben stehen auch oben in der Gruppenbeschreibung. Bei Fragen meldet euch hier im Chat.');
+  return L.join('\n\n').slice(0, 3900);
+}
+/* Nachricht nur einmal pro Gespräch: wurde sie schon gesendet (Ergebnis «msg» am Gespräch), wird sie nicht wiederholt. */
+async function sendSummary(g, x, chat) {
+  if (((g.sendRes && g.sendRes.results) || []).some(r => r.k === 'msg' && r.ok)) return { k: 'msg', ok: true, t: 'Zusammenfassung wurde bereits in den Kundenchat gesendet' };
+  if (!chat || !chat.id) return { k: 'msg', ok: false, t: 'Zusammenfassung NICHT in den Kundenchat gesendet: Kundenchat nicht gefunden' };
+  let r = await require('./_beekeeper').sendToChat(chat.id, summaryText(g, x), []).catch(e => ({ sent: [], errors: [String(e.message || e)] }));
+  if (!r.sent.length) { await new Promise(s => setTimeout(s, 1500)); r = await require('./_beekeeper').sendToChat(chat.id, summaryText(g, x), []).catch(e => ({ sent: [], errors: [String(e.message || e)] })); }
+  return r.sent.length ? { k: 'msg', ok: true, t: 'Zusammenfassung in den Kundenchat' + (chat.title ? ' «' + chat.title + '»' : '') + ' gesendet' }
+    : { k: 'msg', ok: false, t: 'Zusammenfassung NICHT in den Kundenchat gesendet: ' + (r.errors.join('; ') || 'fehlgeschlagen') };
 }
 
 async function logVk(id, text, mut) {
@@ -237,6 +284,7 @@ module.exports = async (b, res) => {
     if (job.art === 'abschluss') out = await abschluss(job.payload || {}, false);
     else if (job.art === 'pdf') out = await abschluss(job.payload || {}, true);
     else if (job.art === 'vakanz') out = await vakanz(job.payload || {});
+    else if (job.art === 'desc') { const p = job.payload || {}; const dr = await setDesc(p.g || {}, p.x || {}, p.chat || ''); out = [dr, await sendSummary(p.g || {}, p.x || {}, dr.chat)]; }
     else if (job.art === 'kalender') { const p = job.payload || {}; try { const r = await require('./invite').calDirect(p); out = [{ k: 'kalender', ok: true, t: 'Kalender ' + p.to + ': ' + r.done }]; } catch (e) { out = [{ k: 'kalender', ok: false, t: e.message }]; } }
     else if (job.art === 'bkcheck') { const j = await bk({ action: 'descCheck', chatId: (job.payload || {}).chatId }); out = [{ k: 'bkcheck', ok: !!j.ok, t: j.ok ? 'Beekeeper erlaubt das Setzen der Beschreibung (' + j.via + ')' : 'Beekeeper: ' + (j.error || 'fehlgeschlagen') + (j.keys ? ' · Felder: ' + j.keys.join(',') : '') }]; }
     else out = [{ k: 'art', ok: false, t: 'Unbekannter Auftrag' }];
@@ -244,4 +292,4 @@ module.exports = async (b, res) => {
   try { await rpc('api_bt_done', { p_id: id, p_result: { results: out } }); } catch (e) {}
   res.status(200).json({ ok: out.every(r => r.ok), results: out });
 };
-module.exports._test = { protokollHtml, schluesselHtml, schadenHtml, nachofferteHtml, pdfHtml, pdf };
+module.exports._test = { summaryText, setDesc, sendSummary, protokollHtml, schluesselHtml, schadenHtml, nachofferteHtml, pdfHtml, pdf };
