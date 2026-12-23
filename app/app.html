@@ -3965,10 +3965,27 @@ function avSum(o, df, lang = 'de') {
 }
 const avLines = (o, lang, df) => { const r = avChgRows(o, lang, df), f = x => x[0] + ': ' + x[1]; return { add: r.add.map(f), del: r.del.map(f), chg: r.chg.map(f) }; };
 const avSumTxt = df => { if (!df) return 'kein Vergleich möglich'; if (!df.n) return 'keine Änderung'; const p = (n, a, b) => n ? `${n} ${n === 1 ? a : b}` : ''; return [p(df.add.length, 'Raum neu', 'Räume neu'), p(df.del.length, 'Raum entfällt', 'Räume entfallen'), p(df.chg.length, 'Raum geändert', 'Räume geändert')].filter(Boolean).join(' · '); };
-/* Nachricht für den Kundenchat: Deutsch, Spanisch, Portugiesisch, je höchstens 10 Zeilen */
-function avBkText(o, vbTxt, df) {
-  return ['de', 'es', 'pt'].map(l => { const T = AV_TX[l], L = avLines(o, l, df), part = (t, a) => a.length ? a.slice(0, 10).map(x => t + ': ' + x).concat(a.length > 10 ? [T.more(a.length - 10)] : []) : [];
-    return [l.toUpperCase() + ' · ' + T.head(vbTxt)].concat(part(T.add, L.add), part(T.del, L.del), part(T.chg, L.chg), [T.foot]).join('\n'); }).join('\n\n').slice(0, 3900);
+/* Nachricht für den Kundenchat: je Sprache eine eigene Nachricht (Deutsch, Spanisch, Portugiesisch).
+   Aufbau: Kopf mit Datum, dann die Abschnitte Neu / Entfällt / Geändert. Je Punkt eine Zeile mit der Leistung, darunter die Räume nach Stockwerk.
+   BK_NEXT trennt die Nachrichten; der Server sendet jeden Teil einzeln. */
+const BK_NEXT = '\n@@NEXT@@\n';
+const AV_BK = { de: { flag: '🇩🇪', rooms: n => n + ' Räume', nofl: 'Ohne Stockwerk' }, es: { flag: '🇪🇸', rooms: n => n + ' salas', nofl: 'Sin planta' }, pt: { flag: '🇵🇹', rooms: n => n + ' divisões', nofl: 'Sem piso' } };
+function avBkText(o, vbTxt, df, iso) {
+  df = df || avDiff(o);
+  /* Datum als Zahl (01.01.2027): in allen drei Sprachen gleich verständlich */
+  const mD = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); if (mD) vbTxt = mD[3] + '.' + mD[2] + '.' + mD[1];
+  const byId = new Map(); (o.av && o.av.snap || []).forEach(r => byId.set(r.id, r)); avSnapRooms(o).forEach(r => byId.set(r.id, r)); (df ? df.add.concat(df.del, df.chg) : []).forEach(r => { if (!byId.has(r.id)) byId.set(r.id, r); });
+  return ['de', 'es', 'pt'].map(l => { const T = AV_TX[l], B = AV_BK[l], refs = {}, R = avChgRows(o, l, df, refs);
+    const sec = (k, icon, title) => { const rows = R[k] || []; if (!rows.length) return [];
+      const out = ['', icon + ' ' + title.toUpperCase()];
+      rows.slice(0, 12).forEach((row, i) => { const fl = new Map();
+        (refs[k][i] || []).forEach(rf => { const r = byId.get(rf.rid) || {}, f = r.floor || '', nm = (r.bez || '').trim() + (r.nr ? ' ' + r.nr : ''); if (!fl.has(f)) fl.set(f, []); if (nm) fl.get(f).push(nm); });
+        const n = [...fl.values()].reduce((a, x) => a + x.length, 0);
+        out.push('▪️ ' + row[1] + (n > 3 ? ' · ' + B.rooms(n) : ''));
+        [...fl.keys()].sort((a, b) => fRank(b) - fRank(a)).forEach(f => { const c = {}; fl.get(f).forEach(x => c[x] = (c[x] || 0) + 1); out.push('      ' + (f ? TR.floor(l, f) : B.nofl) + ': ' + Object.keys(c).map(x => c[x] > 1 ? c[x] + '× ' + x : x).join(', ')); }); });
+      if (rows.length > 12) out.push('▪️ ' + T.more(rows.length - 12));
+      return out; };
+    return [B.flag + ' ' + T.head(vbTxt).toUpperCase(), '🏢 ' + [custOf(o).firma, o.adresse].filter(Boolean).join(' · ')].concat(sec('add', '🟢', T.add), sec('del', '🔴', T.del), sec('chg', '🔁', T.chg), ['', '📎 ' + T.foot]).join('\n').slice(0, 3900); }).join(BK_NEXT);
 }
 function renderAvv() {
   avObjs().forEach(avHeal);
@@ -4142,7 +4159,7 @@ async function avSignSend(el) {
     for (const lang of ['de', 'es', 'pt']) await avUp(key, 'lv-' + lang, await lvTeamPdf(o, lang, d.vb));
     const L = avLines(o, 'de', df), du = isDu(o);
     const snap = { objId: o.id, nr: String(d.ref).trim(), firma: d.firma, adresse: d.adresse, titel: d.titel, email: to, unterzeichner: d.unterzeichner || '', ...(two ? { sign2: true, unterzeichner2: d.unterzeichner2 || '', email2: to2 } : {}), gruss: du ? duSal(cu) : salutation(cu, 'de'), du, av: avcData(o, d), avPages: d._avPages || 1,
-      bestehend: avcNum(d.bestehend), erweiterung: avcNum(d.erweiterung), extras: avcExtras(d), tot: avcTot(d), vbTxt, chat: o.av.chat || null, changes: L, aend: [].concat(L.add.map(x => 'Neu: ' + x), L.del.map(x => 'Entfällt: ' + x), L.chg.map(x => 'Geändert: ' + x)).slice(0, 40).join('\n'), bkText: avBkText(o, vbTxt, df) };
+      bestehend: avcNum(d.bestehend), erweiterung: avcNum(d.erweiterung), extras: avcExtras(d), tot: avcTot(d), vbTxt, chat: o.av.chat || null, changes: L, aend: [].concat(L.add.map(x => 'Neu: ' + x), L.del.map(x => 'Entfällt: ' + x), L.chg.map(x => 'Geändert: ' + x)).slice(0, 40).join('\n'), bkText: avBkText(o, vbTxt, df, d.vb) };
     const r0 = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ avs: 'put', key, snap, reset: true }) }), j0 = await r0.json().catch(() => ({})); if (!r0.ok || !j0.url) throw new Error(j0.error || 'Link zur Unterschrift konnte nicht erstellt werden');
     const name = 'tmp-av-' + String(o.id).replace(/[^\w\-]/g, ''), CH = 600000, tot = Math.ceil(bytes.length / CH);
     for (let i = 0; i < tot; i++) { const r = await beApi('/api/stash', { method: 'POST', body: JSON.stringify({ name, idx: i, total: tot, b64: b64OfBytes(bytes.subarray(i * CH, (i + 1) * CH)) }) }); if (!r.ok) throw new Error('PDF-Übertragung fehlgeschlagen'); }

@@ -223,7 +223,10 @@ async function sendToChat(chatId, text, files) {
   const chat = encodeURIComponent(String(chatId || '')), sent = [], errors = [];
   if (!TOKEN() || !E.BEEKEEPER_URL) return { sent, errors: ['Beekeeper ist nicht eingerichtet'] };
   if (!chat) return { sent, errors: ['Kein Kundenchat hinterlegt'] };
-  if (text) { const m = await call('POST', '/api/2/chats/groups/' + chat + '/messages', { json: { body: String(text).slice(0, 4000) } }); if (m.ok) sent.push('text'); else { errors.push('Nachricht: ' + m.status + ' ' + short(m)); if (m.status === 401 || m.status === 403 || m.status === 404) return { sent, errors }; } }
+  /* Der Text kann aus mehreren Nachrichten bestehen (Trenner @@NEXT@@, z. B. je Sprache eine): jede geht einzeln raus. In «sent» zählt der Text als ein Eintrag. */
+  const parts = String(text || '').split(/\n?@@NEXT@@\n?/).map(x => x.trim()).filter(Boolean); let tOk = parts.length > 0;
+  for (const part of parts) { const m = await call('POST', '/api/2/chats/groups/' + chat + '/messages', { json: { body: part.slice(0, 4000) } }); if (!m.ok) { tOk = false; errors.push('Nachricht: ' + m.status + ' ' + short(m)); if (m.status === 401 || m.status === 403 || m.status === 404) return { sent, errors }; } }
+  if (tOk) sent.push('text');
   for (const f of files || []) {
     const u = await uploadPdf(f.name, f.buf);
     if (!u.ok || !u.json) { errors.push(f.label + ': Upload ' + u.status + ' ' + short(u)); continue; }
