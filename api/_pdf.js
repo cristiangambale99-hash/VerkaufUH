@@ -26,6 +26,8 @@ module.exports = async (req, res) => {
   /* Anpassungsvertrag: Daten in b.av → PDF (mit stash abgelegt für den Mailversand, sonst als Datei) */
   if (b.av && typeof b.av === 'object') {
     try {
+      /* Seiten anpassen: die Vertragsseite als HTML für den Editor in der App, samt Stand einer Anpassung von Hand */
+      if (b.html === true) { const AV = require('./_av'); return res.status(200).json(Object.assign({ html: AV.html(b.av) }, AV.parts(b.av))); }
       const { pdf } = await R.render(require('./_av').html(b.av));
       if (b.stash) {
         if (!/^tmp-[\w\-]+$/.test(b.stash)) return res.status(400).json({ error: 'name' });
