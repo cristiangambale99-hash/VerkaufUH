@@ -2361,6 +2361,7 @@ function chartSvg(W = 720, H = 150) {
    VERKAUFSÜBERSICHT: alle Kennzahlen, Zeitraum wählbar
    ========================================================= */
 function renderVer() {
+  if ((UI.ksOn || {}).uh) return renderKs('uh');
   const el = $('[data-view="ver"]'), P = UI.verP || 'Jahr', y = TODAY.getFullYear(), m = TODAY.getMonth();
   const inP = d => { if (!d) return false; const x = parseDay(d); if (P === 'Alle') return true; if (P === 'Jahr') return x.getFullYear() === y; if (P === 'Quartal') return x.getFullYear() === y && Math.floor(x.getMonth() / 3) === Math.floor(m / 3); return x.getFullYear() === y && x.getMonth() === m; };
   const all = allOffers(), O = all.filter(o => inP(o.created || o.besDatum));
@@ -2383,8 +2384,9 @@ function renderVer() {
   const names = [...new Set(O.map(o => o.verkaeufer || 'Nicht zugeordnet'))].sort();
   const srows = names.map(n => { const a = O.filter(o => (o.verkaeufer || 'Nicht zugeordnet') === n), w = a.filter(o => o.status === 'gewonnen'), l = a.filter(o => o.status === 'verloren'), iss = a.filter(o => ['versendet', 'gewonnen', 'verloren'].includes(o.status));
     return `<tr><td><b>${esc(n)}</b></td><td class="r num">${a.length}</td><td class="r num">${iss.length}</td><td class="r num">${w.length}</td><td class="r num">${l.length}</td><td class="r num">${w.length + l.length ? fmtN(w.length / (w.length + l.length) * 100, 0) + ' %' : '–'}</td><td class="r num">${chf(sum(w), 0)}</td></tr>`; }).join('');
-  el.innerHTML = phead('Verkauf', 'Verkaufsübersicht', 'Alle Kennzahlen der Offertplattform. Zeitraum oben wählen, Beträge sind Monatspauschalen.') + `
+  ksCss(); el.innerHTML = phead('Verkauf', 'Verkaufsübersicht', 'Alle Kennzahlen der Offertplattform. Zeitraum oben wählen, Beträge sind Monatspauschalen.') + `
   <div class="content">
+    ${ksSeg('uh', false)}
     <div class="toolbar">${['Monat', 'Quartal', 'Jahr', 'Alle'].map(c => `<button class="chip" data-act="verP" data-v="${c}" aria-pressed="${P === c}">${c === 'Monat' ? MONTHS[m] + ' ' + y : c === 'Quartal' ? 'Q' + (Math.floor(m / 3) + 1) + ' ' + y : c === 'Jahr' ? String(y) : 'Gesamt'}</button>`).join('')}</div>
     ${grp('Umsatz', [
       tile('Aufträge · Monatsvolumen', chf(sum(won), 0), `${won.length} Aufträge pro Monat`),
@@ -3361,6 +3363,7 @@ function renderHoff() {
 }
 /* ---------- Hotelservice: Verkaufsübersicht ---------- */
 function renderHver() {
+  if ((UI.ksOn || {}).ho) return renderKs('ho');
   const el = $('[data-view="hver"]'), P = UI.hverP || 'Jahr', y = TODAY.getFullYear(), m = TODAY.getMonth();
   const inP = d => { if (!d) return false; const x = parseDay(String(d).slice(0, 10)); if (P === 'Alle') return true; if (P === 'Jahr') return x.getFullYear() === y; if (P === 'Quartal') return x.getFullYear() === y && Math.floor(x.getMonth() / 3) === Math.floor(m / 3); return x.getFullYear() === y && x.getMonth() === m; };
   const O = hoList().filter(o => inP(o.datum || o.created)), sent = O.filter(o => o.sent || o.status !== 'entwurf'), won = O.filter(hoWon), lost = O.filter(o => o.status === 'abgelehnt'), open = O.filter(o => o.status === 'versendet');
@@ -3370,8 +3373,9 @@ function renderHver() {
   const segs = [...new Set(O.map(o => o.segment || ''))];
   const srow = s => { const a = O.filter(o => (o.segment || '') === s), w = a.filter(hoWon), l = a.filter(o => o.status === 'abgelehnt'); return `<tr><td><b>${esc(HO_SEG[s] || 'Ohne Branche')}</b></td><td class="r num">${a.length}</td><td class="r num">${a.filter(o => o.sent || o.status !== 'entwurf').length}</td><td class="r num">${w.length}</td><td class="r num">${l.length}</td><td class="r num">${w.length + l.length ? fmtN(w.length / (w.length + l.length) * 100, 0) + ' %' : '–'}</td></tr>`; };
   const fN = [['Offerte erstellt', O.length], ['Offerte gesendet', sent.length], ['Auftrag erhalten', won.length]], fMax = Math.max(fN[0][1], 1);
-  el.innerHTML = phead('Hotelservice', 'Verkaufsübersicht', 'Kennzahlen der Hotelofferten. Zeitraum oben wählen.') + `
+  ksCss(); el.innerHTML = phead('Hotelservice', 'Verkaufsübersicht', 'Kennzahlen der Hotelofferten. Zeitraum oben wählen.') + `
   <div class="content">
+    ${ksSeg('ho', false)}
     <div class="toolbar">${['Monat', 'Quartal', 'Jahr', 'Alle'].map(c => `<button class="chip" data-act="hverP" data-v="${c}" aria-pressed="${P === c}">${c === 'Monat' ? MONTHS[m] + ' ' + y : c === 'Quartal' ? 'Q' + (Math.floor(m / 3) + 1) + ' ' + y : c === 'Jahr' ? String(y) : 'Gesamt'}</button>`).join('')}</div>
     ${grp('Abschluss', [tile('Offerten erstellt', O.length, `${O.filter(o => (o.status || 'entwurf') === 'entwurf').length} Entwürfe`), tile('Gesendet', sent.length, `${open.length} offen beim Kunden`), tile('Gewonnen', won.length, `${lost.length} abgelehnt`), tile('Abschlussquote', fmtN(quote, 0) + ' %', 'gewonnen von entschieden')])}
     ${grp('Nachfassen', [tile('Zum Nachfassen', O.filter(hoDue).length, 'Nachfassung fällig', O.filter(hoDue).length ? 'warnk' : '')])}
@@ -5342,6 +5346,164 @@ const ACT = {
   resetGrp: el => { delete S.settings.groupEdits[el.dataset.id]; save(); renderPanel(true); renderSet(); markSelected(); toast('Aduna-Standard wiederhergestellt'); },
   resetDemo: () => { if (!DEMO) return; try { localStorage.removeItem(LSK); } catch (e) {} S = loadLocal(); UI.cur = (S.objects.find(o => o.status === 'erfassung') || {}).id; go('dash'); toast('Demo-Daten zurückgesetzt', 'info'); }
 };
+/* ---------- Kundenstarts («Startradar») ----------
+   Zweiter Reiter neben der Verkaufsübersicht, je Abteilung getrennt (Unterhaltsreinigung / Hotelservice).
+   Zeigt alle gewonnenen Kunden nach Startmonat mit den drei Stationen bis zum Start: Besprechung vor Start, Material, Einführung.
+   Start, Betrag, Besprechung und Einführung kommen aus dem Verkaufstool; was dort fehlt und das Material wird hier ergänzt (o.ks).
+   Kunden, die nicht über das Verkaufstool kamen, lassen sich von Hand erfassen (S.settings.kstarts). */
+const KS_MAT = [['s', 'S', 'Sauger'], ['rs', 'RS', 'Rückensauger'], ['w', 'W', 'Reinigungswagen'], ['e', 'E', 'Doppeleimer']];
+const KS_MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const ksDay = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? m[1] + '-' + m[2] + '-' + m[3] : ''; };
+const ksIni = n => String(n || '').split(/\s+/).filter(Boolean).map(x => x[0]).filter((x, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase();
+function ksRows(abt) {
+  const out = [], mk = (kind, id, src, x) => { const k = src.ks || {};
+    const besT = ksDay(x.bes), einfT = ksDay(x.einf), startT = ksDay(x.start);
+    const r = Object.assign({ kind, id, mat: k.mat || {}, noMat: !!k.noMat, noBes: !!k.noBes }, x, { start: startT || ksDay(k.start), startTool: !!startT, bes: besT || ksDay(k.bes), besTool: !!besT, einf: einfT || ksDay(k.einf), einfTool: !!einfT });
+    r.okBes = !!r.bes || r.noBes; r.okMat = r.noMat || KS_MAT.some(m => r.mat[m[0]]); r.okEinf = !!r.einf;
+    r.pct = Math.round(((r.okBes ? 1 : 0) + (r.okMat ? 1 : 0) + (r.okEinf ? 1 : 0)) / 3 * 100); r.ready = r.pct === 100; out.push(r); };
+  if (abt === 'uh') S.objects.filter(o => o.status === 'gewonnen' && !o.av && !o.inaktiv).forEach(o => { const a = o.annahme || {}, cu = custOf(o), ol = (olOf(o) || [''])[0] || (o.einf && o.einf.name) || '';
+    mk('obj', o.id, o, { firma: cu.firma || '', sub: o.name || '', nr: o.nr || o.objNr || '', start: o.aktivAb || a.vb || (o.start && o.start.datum) || '', betrag: objCalc(o).monthly || 0, ol, bes: a.d || '', einf: (o.start && o.start.datum) || '', einfZeit: (o.start && o.start.zeit) || '', won: o.auftragAm || o.created || '' }); });
+  else hoList().filter(hoWon).forEach(h => { const a = h.annahme || {};
+    mk('ho', h.id, h, { firma: h.firma || '', sub: h.objekt || '', nr: h.nr || '', start: a.vb || '', betrag: null, ol: a.calName || '', bes: a.d || '', einf: '', won: (a.at || h.datum || h.created || '') }); });
+  ((S.settings.kstarts || []).filter(x => (x.abt || 'uh') === abt)).forEach(x => mk('man', x.id, { ks: x }, { firma: x.firma || '', sub: '', nr: x.nr || '', start: '', betrag: x.betrag === '' || x.betrag == null ? null : +x.betrag || 0, ol: x.ol || '', bes: '', einf: '', won: '' }));
+  return out.sort((a, b) => (a.start || '9').localeCompare(b.start || '9') || a.firma.localeCompare(b.firma));
+}
+const ksSrc = r => r.kind === 'obj' ? objOf(r.id) : r.kind === 'ho' ? hoList().find(h => h.id === r.id) : (S.settings.kstarts || []).find(x => x.id === r.id);
+const ksHold = r => { const s = ksSrc(r); if (!s) return null; return r.kind === 'man' ? s : (s.ks = s.ks || {}); };
+function ksSeg(abt, on) { return `<div class="ksseg2" role="tablist"><button type="button" role="tab" data-act="ksTab" data-v="ver" aria-selected="${!on}">Verkaufsübersicht</button><button type="button" role="tab" data-act="ksTab" data-v="ks" aria-selected="${!!on}">Kundenstarts</button></div>`; }
+function ksCss() {
+  if (document.getElementById('ksCss')) return; const st = document.createElement('style'); st.id = 'ksCss';
+  st.textContent = `.ksseg2{display:inline-flex;border:1px solid #cfe3e6;border-radius:12px;padding:3px;background:#fff;margin-bottom:14px}.ksseg2 button{font:inherit;font-weight:600;font-size:13.5px;padding:8px 14px;border-radius:9px;border:0;background:none;color:#3c3c3b;cursor:pointer}.ksseg2 button[aria-selected="true"]{background:#1b8384;color:#fff}
+.ksw{padding:22px 28px 40px;max-width:1280px;margin:0 auto;font-variant-numeric:tabular-nums}
+.ksh{position:relative;overflow:hidden;border-radius:22px;padding:26px 30px 24px;color:#fff;background:radial-gradient(900px 380px at 88% -10%,rgba(43,182,183,.55),transparent 60%),radial-gradient(700px 300px at 0% 120%,rgba(96,190,179,.35),transparent 60%),linear-gradient(135deg,#0b3f41 0%,#0f5c5e 55%,#147678 100%);box-shadow:0 18px 40px -18px rgba(11,63,65,.55)}
+.ksh:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.055) 1px,transparent 1px);background-size:34px 34px;-webkit-mask-image:linear-gradient(180deg,#000,transparent 85%);mask-image:linear-gradient(180deg,#000,transparent 85%);pointer-events:none}
+.ksh>*{position:relative}
+.kst0{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.ksh .ksseg2{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18);margin:0}.ksh .ksseg2 button{color:rgba(255,255,255,.78)}.ksh .ksseg2 button[aria-selected="true"]{background:#fff;color:#0f5c5e}
+.ksyr{margin-left:auto;display:inline-flex;align-items:center;gap:4px;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:2px}.ksyr button{font:inherit;width:32px;height:32px;border-radius:50%;border:0;background:none;color:#fff;font-size:18px;cursor:pointer}.ksyr button:hover{background:rgba(255,255,255,.14)}.ksyr b{font-size:14px;padding:0 6px}
+.ksmo{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;margin-bottom:22px}.ksmo button{font:inherit;font-weight:600;font-size:12.5px;padding:8px 2px;border-radius:10px;color:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.16);background:none;cursor:pointer;white-space:nowrap}.ksmo button em{font-style:normal;display:inline-block;min-width:17px;margin-left:5px;padding:1px 4px;border-radius:9px;background:rgba(255,255,255,.16);font-size:10.5px}.ksmo button[aria-pressed="true"]{background:#fff;color:#0f5c5e;border-color:#fff}.ksmo button[aria-pressed="true"] em{background:#dff3f0;color:#0f5c5e}.ksmo button.now:not([aria-pressed="true"]){border-color:rgba(255,255,255,.55)}
+.ksg{display:grid;grid-template-columns:1.25fr .95fr 1fr;gap:26px;align-items:center}
+.kse{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#9ad3d3;font-weight:600}
+.ksbig{font-size:74px;line-height:.95;font-weight:300;letter-spacing:-.02em;margin:6px 0 4px}.ksbig span{font-size:21px;font-weight:500;letter-spacing:.02em;margin-left:10px;color:#c9eeee}
+.kssub{font-size:15px;color:#d6f1f1}.kssub b{color:#fff}
+.ksring{display:flex;align-items:center;gap:18px}.ksring svg{width:128px;height:128px;flex:none}.ksring div b{display:block;font-size:17px}.ksring div span{font-size:13px;color:#c9eeee;line-height:1.5;display:block;margin-top:4px}
+.kscd{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:16px 18px}.kscd small{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:#9ad3d3;font-weight:600}
+.kscd .t{display:flex;gap:8px;margin:10px 0}.kscd .t div{flex:1;background:rgba(0,0,0,.18);border-radius:10px;padding:9px 0;text-align:center}.kscd .t b{display:block;font-size:26px;font-weight:600;line-height:1}.kscd .t span{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#bfe7e7}.kscd p{margin:0;font-size:13.5px;color:#e6f7f7}
+.kstl{margin-top:22px;display:grid;gap:0;align-items:end}.kstl div{position:relative;height:46px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border-bottom:1px solid rgba(255,255,255,.25)}
+.kstl div u{position:absolute;bottom:14px;width:6px;border-radius:3px;background:#9ad3d3;text-decoration:none}.kstl div u.s{background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.16),0 0 18px rgba(154,211,211,.9);width:8px;left:calc(50% - 9px)}.kstl div u.e{left:calc(50% + 2px);opacity:.75}
+.kstl div span{font-size:10px;color:rgba(255,255,255,.55);padding-bottom:3px}.kstl div.hot span{color:#fff;font-weight:700}.kstl div.td span{color:#0f5c5e;background:#fff;border-radius:6px;padding:0 4px;margin-bottom:2px;font-weight:700}
+.kslg{display:flex;gap:16px;margin-top:8px;font-size:12px;color:#c9eeee}.kslg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:#fff}.kslg i.e{background:#9ad3d3;opacity:.75}
+.ksbar{display:flex;align-items:center;gap:8px;margin:22px 0 12px;flex-wrap:wrap}.ksbar h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#1b8384;margin:0 10px 0 0}
+.ksbar .f{font:inherit;font-size:13px;font-weight:600;padding:7px 13px;border-radius:999px;border:1px solid #cfe3e6;color:#3c3c3b;background:#fff;cursor:pointer}.ksbar .f[aria-pressed="true"]{background:#0f5c5e;border-color:#0f5c5e;color:#fff}.ksbar .f em{font-style:normal;opacity:.7;margin-left:6px}.ksbar .sp{flex:1}
+.ksc{display:grid;grid-template-columns:64px minmax(200px,1.3fr) 118px minmax(430px,2fr) 150px;gap:18px;align-items:center;background:#fff;border:1px solid #dcebed;border-radius:16px;padding:14px 18px;margin-bottom:10px;position:relative;cursor:pointer;transition:box-shadow .15s ease,transform .15s ease}
+@media(hover:hover){.ksc:hover{box-shadow:0 8px 22px -12px rgba(15,92,94,.35)}}
+.ksc.open{border-color:#f0cf9a;background:linear-gradient(90deg,#fff8ec 0,#fff 26%)}.ksc.open:before{content:"";position:absolute;left:-1px;top:14px;bottom:14px;width:4px;border-radius:4px;background:#f5a623}
+.ksd{width:58px;height:58px;border-radius:14px;background:linear-gradient(160deg,#0f5c5e,#1b8384);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center}.ksd b{font-size:22px;line-height:1;font-weight:600}.ksd span{font-size:10px;letter-spacing:.14em;opacity:.8;margin-top:3px}.ksd.q{background:#e9eef0;color:#5d6b6c}
+.ksf{font-weight:700;font-size:15.5px;color:#1f2a2b}.ksm{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#767676;margin-top:5px;flex-wrap:wrap}
+.kstg{font-weight:600;font-size:11px;padding:3px 8px;border-radius:999px;background:#eef2f3;color:#56676a}
+.ksa{width:22px;height:22px;border-radius:50%;background:#bee2e9;color:#0f5c5e;font-weight:700;font-size:10px;display:inline-flex;align-items:center;justify-content:center}
+.ksp small{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#767676}.ksp b{font-size:17px;color:#1f2a2b}.ksp b.t{font-size:13.5px;font-weight:600;color:#56676a}
+.kss{display:flex;align-items:center}.ksl{flex:1;height:2px;background:#dcebed;margin:0 8px;min-width:12px}.ksl.on{background:#2bb6b7}
+.ksn{display:flex;align-items:center;gap:9px}.ksn>i{width:26px;height:26px;flex:none;border-radius:50%;border:2px solid #cfdfe2;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;font-weight:700;color:#fff;background:#fff}
+.ksn.on>i{background:#1b8384;border-color:#1b8384;box-shadow:0 0 0 4px rgba(43,182,183,.16)}.ksn small{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#767676}.ksn b{font-size:13.5px;color:#1f2a2b;white-space:nowrap}.ksn:not(.on) b{color:#b06a00}
+.ksx{display:flex;gap:4px;margin-top:2px}.ksx button{font:inherit;font-size:10.5px;font-weight:700;min-width:26px;text-align:center;padding:4px 0;border-radius:6px;border:1px solid #d7e5e7;color:#8b999b;background:#fff;cursor:pointer}.ksx button[aria-pressed="true"]{background:#1b8384;border-color:#1b8384;color:#fff}.ksx span{font-size:12.5px;font-weight:600;color:#1f2a2b}
+.ksr{text-align:right}.ksr span{display:block;font-size:12.5px;font-weight:600;color:#17695a;margin-top:6px}.ksc.open .ksr span{color:#8a5200}.ksr button{font:inherit;font-size:12px;font-weight:600;color:#1b8384;background:none;border:0;padding:4px 0 0;cursor:pointer;text-decoration:underline}
+.ksb{height:7px;border-radius:7px;background:#e6f0f1;overflow:hidden}.ksb i{display:block;height:100%;border-radius:7px;background:linear-gradient(90deg,#1b8384,#2bb6b7)}.ksc.open .ksb i{background:linear-gradient(90deg,#f5a623,#f7c468)}
+.ksempty{border:1px dashed #cfe3e6;border-radius:16px;padding:28px;text-align:center;color:#56676a;background:#fff}
+@media(max-width:1180px){.ksg{grid-template-columns:1fr 1fr}.kscd{grid-column:1/-1}.ksc{grid-template-columns:64px 1fr 118px}.kss{grid-column:1/-1;flex-wrap:wrap;gap:10px}.ksl{display:none}.ksr{grid-column:1/-1}}
+@media(max-width:760px){.ksw{padding:12px 12px 30px}.ksh{padding:18px 16px;border-radius:18px}.ksg{grid-template-columns:1fr}.ksbig{font-size:56px}.ksmo{grid-template-columns:repeat(6,1fr)}.ksyr{margin-left:0}.kstl div span{font-size:8px}.ksc{grid-template-columns:54px 1fr;gap:12px;padding:12px}.ksp{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){.ksc{transition:none}}`;
+  document.head.appendChild(st);
+}
+function renderKs(abt) {
+  ksCss(); const el = $(abt === 'ho' ? '[data-view="hver"]' : '[data-view="ver"]'); if (!el) return;
+  const nowM = isoDay(TODAY).slice(0, 7), M = UI.ksM = /^\d{4}-\d{2}$/.test(UI.ksM || '') ? UI.ksM : nowM, y = +M.slice(0, 4), mi = +M.slice(5, 7) - 1, F = UI.ksF || 'alle';
+  const all = ksRows(abt), inM = all.filter(r => r.start.slice(0, 7) === M), noDate = all.filter(r => !r.start && (r.kind === 'man' || !r.won || (TODAY - parseDay(ksDay(r.won) || isoDay(TODAY))) / 864e5 < 150));
+  const cnt = m => all.filter(r => r.start.slice(0, 7) === y + '-' + pad(m + 1)).length;
+  const ready = inM.filter(r => r.ready), open = inM.filter(r => !r.ready), sum = inM.reduce((t, r) => t + (r.betrag || 0), 0), noPr = inM.filter(r => r.betrag == null).length;
+  const pct = inM.length ? Math.round(ready.length / inM.length * 100) : 0, C = Math.PI * 100;
+  const miss = [[open.filter(r => !r.okBes).length, 'Besprechung offen'], [open.filter(r => !r.okMat).length, 'Material offen'], [open.filter(r => !r.okEinf).length, 'Einführung offen']].filter(x => x[0]);
+  const today = isoDay(TODAY), fut = all.filter(r => r.start && r.start >= today), nx = fut.length ? fut[0].start : '', nxR = fut.filter(r => r.start === nx), nxDays = nx ? Math.round((parseDay(nx) - TODAY) / 864e5) : 0;
+  const dim = new Date(y, mi + 1, 0).getDate(), sBy = {}, eBy = {}; inM.forEach(r => { const d = +r.start.slice(8, 10); sBy[d] = (sBy[d] || 0) + 1; }); all.forEach(r => { if (r.einf.slice(0, 7) === M) { const d = +r.einf.slice(8, 10); eBy[d] = (eBy[d] || 0) + 1; } });
+  const dS = s => s ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' : '';
+  const node = (lab, ok, val) => `<div class="ksn ${ok ? 'on' : ''}"><i>${ok ? '✓' : ''}</i><div><small>${lab}</small><b>${val}</b></div></div>`;
+  const card = r => { const st = r.start;
+    return `<div class="ksc ${r.ready ? '' : 'open'}" data-act="ksOpen" data-k="${r.kind}" data-id="${esc(r.id)}" role="button" tabindex="0">
+      <div class="ksd ${st ? '' : 'q'}"><b>${st ? st.slice(8, 10) : '?'}</b><span>${st ? MONTHS[+st.slice(5, 7) - 1].toUpperCase() : 'OFFEN'}</span></div>
+      <div><div class="ksf">${esc(r.firma || 'Ohne Namen')}</div><div class="ksm">${r.nr ? `<span>Obj. ${esc(r.nr)}</span>` : ''}${r.ol ? `<span class="ksa">${esc(ksIni(r.ol))}</span><span>${esc(r.ol)}</span>` : ''}${r.kind === 'man' ? '<span class="kstg">von Hand erfasst</span>' : ''}</div></div>
+      <div class="ksp"><small>CHF / Monat</small>${r.betrag == null ? '<b class="t">nach Aufwand</b>' : `<b>${fmtN(r.betrag, 2)}</b>`}</div>
+      <div class="kss">${node('Besprechung', r.okBes, r.bes ? dS(r.bes) : r.noBes ? 'nicht nötig' : 'offen')}<span class="ksl ${r.okBes && r.okMat ? 'on' : ''}"></span>
+        <div class="ksn ${r.okMat ? 'on' : ''}"><i>${r.okMat ? '✓' : ''}</i><div><small>Material</small><div class="ksx">${r.noMat ? '<span>nicht nötig</span>' : KS_MAT.map(m => `<button type="button" data-act="ksMat" data-k="${r.kind}" data-id="${esc(r.id)}" data-m="${m[0]}" aria-pressed="${!!r.mat[m[0]]}" title="${m[2]}" aria-label="${m[2]}">${m[1]}</button>`).join('')}</div></div></div>
+        <span class="ksl ${r.okMat && r.okEinf ? 'on' : ''}"></span>${node('Einführung', r.okEinf, r.einf ? dS(r.einf) : 'offen')}</div>
+      <div class="ksr"><div class="ksb"><i style="width:${r.pct}%"></i></div><span>${r.ready ? 'Startbereit' : r.pct + ' % bereit'}</span><button type="button" data-act="ksEdit" data-k="${r.kind}" data-id="${esc(r.id)}">Bearbeiten</button></div></div>`; };
+  const list = (F === 'offen' ? open : F === 'bereit' ? ready : inM);
+  const name = abt === 'ho' ? 'Hotelservice' : 'Unterhaltsreinigung';
+  el.innerHTML = `<div class="ksw"><div class="ksh">
+    <div class="kst0">${ksSeg(abt, true)}<div class="ksyr"><button type="button" data-act="ksYear" data-d="-1" aria-label="Vorjahr">‹</button><b>${y}</b><button type="button" data-act="ksYear" data-d="1" aria-label="Folgejahr">›</button></div></div>
+    <div class="ksmo" role="group" aria-label="Monat wählen">${KS_MON.map((n, i) => { const k = y + '-' + pad(i + 1), c = cnt(i); return `<button type="button" data-act="ksMon" data-v="${k}" aria-pressed="${k === M}" class="${k === nowM ? 'now' : ''}">${MONTHS[i]}${c ? `<em>${c}</em>` : ''}</button>`; }).join('')}</div>
+    <div class="ksg">
+      <div><div class="kse">Startradar ${esc(name)} · ${KS_MON[mi]} ${y}</div><div class="ksbig">${inM.length}<span>${inM.length === 1 ? 'Kundenstart' : 'Kundenstarts'}</span></div><div class="kssub">${sum ? `<b>${chf(sum, 0)}</b> neue Monatspauschalen` : 'Noch keine Monatspauschalen'}${noPr ? ` · ${noPr} nach Aufwand` : ''}</div></div>
+      <div class="ksring"><svg viewBox="0 0 120 120" role="img" aria-label="${pct} Prozent startbereit"><circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="10"/>${pct ? `<circle cx="60" cy="60" r="50" fill="none" stroke="#9ad3d3" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/>` : ''}<text x="60" y="58" text-anchor="middle" fill="#fff" font-size="30" font-weight="600">${pct}%</text><text x="60" y="76" text-anchor="middle" fill="#c9eeee" font-size="9.5" letter-spacing="1.5">STARTBEREIT</text></svg>
+        <div><b>${ready.length} von ${inM.length} bereit</b><span>${inM.length ? (miss.length ? miss.map(x => x[0] + ' × ' + x[1]).join('<br>') : 'Alles geklärt') : 'Keine Starts in diesem Monat'}</span></div></div>
+      <div class="kscd"><small>Nächster Start</small>${nx ? `<div class="t"><div><b>${pad(Math.max(0, nxDays))}</b><span>${nxDays === 1 ? 'Tag' : 'Tage'}</span></div><div><b>${nxR.length}</b><span>${nxR.length === 1 ? 'Kunde' : 'Kunden'}</span></div><div><b>${nxR.filter(r => !r.ready).length}</b><span>offen</span></div></div><p>${parseDay(nx).toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${nxDays === 0 ? ' · heute' : ''}</p>` : '<p style="margin-top:10px">Kein kommender Start erfasst.</p>'}</div>
+    </div>
+    <div class="kstl" style="grid-template-columns:repeat(${dim},1fr)">${Array.from({ length: dim }, (_, i) => i + 1).map(d => `<div class="${sBy[d] ? 'hot' : ''}${M + '-' + pad(d) === today ? ' td' : ''}">${sBy[d] ? `<u class="s" style="height:${Math.min(30, 8 + sBy[d] * 3)}px"></u>` : ''}${eBy[d] ? `<u class="e" style="height:${Math.min(28, 6 + eBy[d] * 4)}px"></u>` : ''}<span>${d}</span></div>`).join('')}</div>
+    <div class="kslg"><span><i></i>Reinigungsstart</span><span><i class="e"></i>Einführung vor Ort</span></div>
+  </div>
+  <div class="ksbar"><h2>Starts im ${KS_MON[mi]}</h2>${[['alle', 'Alle', inM.length], ['offen', 'Noch offen', open.length], ['bereit', 'Startbereit', ready.length]].map(f => `<button type="button" class="f" data-act="ksF" data-v="${f[0]}" aria-pressed="${F === f[0]}">${f[1]}<em>${f[2]}</em></button>`).join('')}<span class="sp"></span><button type="button" class="btn btn-s btn-sm" data-act="ksNew">${ico('i-plus', 16)}Start von Hand erfassen</button><button type="button" class="btn btn-s btn-sm" data-act="ksCsv">Als Excel</button></div>
+  ${list.length ? list.map(card).join('') : `<div class="ksempty">${inM.length ? 'Kein Kunde in dieser Auswahl.' : `Im ${KS_MON[mi]} ${y} startet kein Kunde der Abteilung ${esc(name)}.`}</div>`}
+  ${noDate.length ? `<div class="ksbar"><h2>Startdatum noch offen</h2><span class="small muted">${noDate.length} ${noDate.length === 1 ? 'Kunde' : 'Kunden'} ohne Startdatum. Sie erscheinen in jedem Monat, bis das Datum steht.</span></div>${noDate.map(card).join('')}` : ''}
+  <div class="small muted" style="margin-top:10px">S = Sauger · RS = Rückensauger · W = Reinigungswagen · E = Doppeleimer. Ein Klick auf das Kürzel hakt das Material ab, ein Klick auf die Karte öffnet den Kunden.</div></div>`;
+  hydrateIcons(el);
+}
+function ksClose() { const d = document.getElementById('ksDlg'); if (d) d.remove(); }
+function ksDlg(r, abt) {
+  ksClose(); const neu = !r, man = neu || r.kind === 'man', x = r || { mat: {}, start: UI.ksM + '-01' };
+  const fld = (id, lab, type, val, dis, hint) => `<div class="field" style="flex:1;min-width:150px"><label for="${id}">${lab}</label><input id="${id}" type="${type}" value="${esc(val == null ? '' : val)}" ${dis ? 'disabled' : ''}>${hint ? `<div class="small muted" style="margin-top:3px">${hint}</div>` : ''}</div>`;
+  const d = document.createElement('div'); d.id = 'ksDlg'; d.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(14,40,46,.5);display:grid;place-items:center;padding:16px;overflow:auto';
+  d.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="ksT" style="background:#fff;border-radius:16px;max-width:560px;width:100%;padding:22px 22px 18px;box-shadow:0 20px 60px rgba(0,0,0,.25)">
+    <h2 id="ksT" style="margin:0 0 4px;font-size:19px">${neu ? 'Start von Hand erfassen' : 'Kundenstart bearbeiten'}</h2>
+    <p class="small muted" style="margin:0 0 12px">${neu ? 'Für Kunden, die nicht über das Verkaufstool gewonnen wurden.' : esc(x.firma || '') + (x.nr ? ' · Obj. ' + esc(x.nr) : '')}</p>
+    ${man ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${fld('ksFi', 'Kunde', 'text', x.firma)}${fld('ksNr', 'Objektnummer', 'text', x.nr)}</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">${fld('ksBe', 'Betrag pro Monat (CHF)', 'text', x.betrag == null ? '' : x.betrag, false, 'Leer lassen bei «nach Aufwand»')}<div class="field" style="flex:1;min-width:150px"><label for="ksOl">Objektleitung</label><select id="ksOl"><option value="">Offen</option>${OL_TEAM.map(t => `<option ${x.ol === t[0] ? 'selected' : ''}>${esc(t[0])}</option>`).join('')}</select></div></div>` : ''}
+    <div style="display:flex;gap:10px;flex-wrap:wrap">${fld('ksSt', 'Reinigungsstart', 'date', x.start, !man && x.startTool, !man && x.startTool ? 'aus dem Verkaufstool' : '')}${fld('ksEi', 'Einführung vor Ort', 'date', x.einf, !man && x.einfTool, !man && x.einfTool ? 'aus dem Verkaufstool' : '')}</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">${fld('ksBs', 'Besprechung vor Start', 'date', x.bes, !man && x.besTool, !man && x.besTool ? 'aus dem Verkaufstool' : '')}<label class="chk" style="flex:1;min-width:150px;display:flex;gap:8px;align-items:center;margin-bottom:14px"><input type="checkbox" id="ksNb" ${x.noBes ? 'checked' : ''}><span>Keine Besprechung nötig</span></label></div>
+    <div class="field"><label>Material</label><div style="display:flex;gap:14px;flex-wrap:wrap">${KS_MAT.map(m => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ksM_${m[0]}" ${x.mat && x.mat[m[0]] ? 'checked' : ''}><span>${m[2]}</span></label>`).join('')}<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ksNm" ${x.noMat ? 'checked' : ''}><span>Kein Material nötig</span></label></div></div>
+    <div id="ksErr" class="small" style="color:var(--cs-err,#b42318);min-height:18px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px">${!neu && man ? `<button type="button" class="btn btn-s" data-act="ksDel" data-id="${esc(x.id)}" style="margin-right:auto;color:#b42318">Löschen</button>` : ''}<button type="button" class="btn btn-s" data-act="ksCloseA">Abbrechen</button><button type="button" class="btn btn-p" data-act="ksSave" data-k="${neu ? 'neu' : r.kind}" data-id="${neu ? '' : esc(r.id)}" data-abt="${abt}">Speichern</button></div></div>`;
+  d.addEventListener('mousedown', e => { if (e.target === d) ksClose(); });
+  document.body.appendChild(d); const f = d.querySelector(man ? '#ksFi' : 'input:not([disabled])'); if (f) f.focus();
+}
+const ksAbt = () => UI.abt === 'ho' || UI.view === 'hver' ? 'ho' : 'uh';
+const ksFind = el => ksRows(ksAbt()).find(r => r.kind === el.dataset.k && r.id === el.dataset.id);
+Object.assign(ACT, {
+  ksTab: el => { const a = ksAbt(); (UI.ksOn = UI.ksOn || {})[a] = el.dataset.v === 'ks'; a === 'ho' ? renderHver() : renderVer(); window.scrollTo({ top: 0 }); },
+  ksMon: el => { UI.ksM = el.dataset.v; UI.ksF = 'alle'; renderKs(ksAbt()); },
+  ksYear: el => { const y = +(UI.ksM || isoDay(TODAY)).slice(0, 4) + (+el.dataset.d || 0); UI.ksM = y + '-' + (UI.ksM || isoDay(TODAY)).slice(5, 7); renderKs(ksAbt()); },
+  ksF: el => { UI.ksF = el.dataset.v; renderKs(ksAbt()); },
+  ksMat: el => { const r = ksFind(el); if (!r) return; const h = ksHold(r); if (!h) return; h.mat = Object.assign({}, h.mat); h.mat[el.dataset.m] = !h.mat[el.dataset.m]; if (r.kind === 'obj') { const o = objOf(r.id), m = KS_MAT.find(x => x[0] === el.dataset.m); logO(o, 'Kundenstart: Material ' + m[2] + (h.mat[el.dataset.m] ? ' eingeplant' : ' entfernt')); } save(); const y0 = window.scrollY; renderKs(ksAbt()); window.scrollTo(0, y0); },
+  ksOpen: el => { const k = el.dataset.k, id = el.dataset.id; if (k === 'obj') return openPanel({ type: 'off', id }); if (k === 'ho') return openHotel('edit:' + id); const r = ksFind(el); if (r) ksDlg(r, ksAbt()); },
+  ksEdit: el => { const r = ksFind(el); if (r) ksDlg(r, ksAbt()); },
+  ksNew: () => ksDlg(null, ksAbt()),
+  ksCloseA: () => ksClose(),
+  ksDel: el => askYN('Eintrag löschen?', 'Der von Hand erfasste Kundenstart wird entfernt.', 'Löschen', () => { S.settings.kstarts = (S.settings.kstarts || []).filter(x => x.id !== el.dataset.id); save(); ksClose(); renderKs(ksAbt()); }),
+  ksSave: el => { const g = id => { const e = document.getElementById(id); return e ? (e.type === 'checkbox' ? e.checked : String(e.value || '').trim()) : ''; }, err = m => { const e = document.getElementById('ksErr'); if (e) e.textContent = m; };
+    const k = el.dataset.k, abt = el.dataset.abt, man = k === 'neu' || k === 'man', mat = {}; KS_MAT.forEach(m => { if (g('ksM_' + m[0])) mat[m[0]] = true; });
+    const dis = id => { const e = document.getElementById(id); return !e || e.disabled; };
+    let h;
+    if (man) { const firma = g('ksFi'), bt = g('ksBe').replace(/[’'\s]/g, '').replace(',', '.'); if (!firma) return err('Bitte den Kunden eintragen.'); if (!ksDay(g('ksSt'))) return err('Bitte den Reinigungsstart wählen.'); if (bt && !isFinite(+bt)) return err('Der Betrag ist keine Zahl.');
+      if (k === 'neu') { h = { id: 'ks' + uid(), abt }; (S.settings.kstarts = S.settings.kstarts || []).push(h); } else h = (S.settings.kstarts || []).find(x => x.id === el.dataset.id); if (!h) return;
+      Object.assign(h, { firma, nr: g('ksNr'), betrag: bt === '' ? '' : +bt, ol: g('ksOl') });
+    } else { const r = ksFind(el); h = r && ksHold(r); if (!h) return; }
+    if (man || !dis('ksSt')) h.start = ksDay(g('ksSt')); if (man || !dis('ksEi')) h.einf = ksDay(g('ksEi')); if (man || !dis('ksBs')) h.bes = ksDay(g('ksBs'));
+    h.noBes = !!g('ksNb'); h.noMat = !!g('ksNm'); h.mat = mat;
+    if (k === 'obj') logO(objOf(el.dataset.id), 'Kundenstart: Angaben zu Besprechung, Material oder Einführung angepasst');
+    save(); ksClose(); if (h.start) UI.ksM = h.start.slice(0, 7); const y0 = window.scrollY; renderKs(abt); window.scrollTo(0, y0); toast('Kundenstart gespeichert', 'check'); },
+  ksCsv: async () => { const abt = ksAbt(), M = UI.ksM, rows = ksRows(abt).filter(r => r.start.slice(0, 7) === M || !r.start), q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"', dd = s => s ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) : '';
+    const head = ['Start', 'Kunde', 'Objektnummer', 'Betrag pro Monat', 'Objektleitung'].concat(KS_MAT.map(m => m[2]), ['Besprechung vor Start', 'Einführung', 'Stand']);
+    const lines = [head.map(q).join(';')].concat(rows.map(r => [dd(r.start) || 'offen', r.firma, r.nr, r.betrag == null ? 'nach Aufwand' : r.betrag.toFixed(2), r.ol].concat(KS_MAT.map(m => r.noMat ? '-' : r.mat[m[0]] ? 'x' : ''), [r.bes ? dd(r.bes) : r.noBes ? 'nicht nötig' : 'offen', dd(r.einf) || 'offen', r.ready ? 'Startbereit' : r.pct + ' % bereit']).map(q).join(';')));
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Kundenstarts_' + (abt === 'ho' ? 'Hotelservice' : 'Unterhaltsreinigung') + '_' + M + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); },
+});
 
 document.addEventListener('click', e => {
   const nav = e.target.closest('[data-go]'); if (nav) { e.preventDefault(); if (nav.dataset.go === 'bes') UI.cur = null; go(nav.dataset.go); return; }
