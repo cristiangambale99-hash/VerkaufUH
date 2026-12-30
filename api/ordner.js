@@ -48,7 +48,7 @@ module.exports = async (req, res) => {
       if (b.b64) await rpc('api_asset_put', { p_name: 'ordner-lv-' + nr, p_ctype: 'application/pdf', p_idx: idx, p_total: total, p_b64: b.b64 });
       if (idx >= total - 1) {
         const old = await O.getMeta(nr) || {};
-        const meta = { nr, firma: String(b.firma || old.firma || nr).slice(0, 120), hilfe: b.hilfe !== false, updated: new Date().toISOString() };
+        const meta = { nr, firma: String(b.firma || old.firma || nr).slice(0, 120), hilfe: b.hilfe !== false, ol: String(b.ol !== undefined ? b.ol || '' : old.ol || '').slice(0, 80), updated: new Date().toISOString() };
         await O.putAsset('ordner-meta-' + nr, 'application/json', Buffer.from(JSON.stringify(meta)));
         return res.status(200).json({ ok: true, url: O.urlOf(nr), id: O.idOf(nr) });
       }

@@ -11,9 +11,12 @@ const SDB = [
   ['Glasreiniger PRO 19', 'sdb/glasreiniger-pro19.pdf', '07.02.2023'],
   ['Scheuermilch PRO 16', 'sdb/scheuermilch-pro16.pdf', '01.11.2021']
 ];
+/* Ansprechpartner: Bereichsleiter Sergio Da Silva und Administration Sebastian Hidegh stehen immer drauf.
+   Ist bei der Offerte Diogo Pereira als Objektleitung gewählt (meta.ol), kommt das Blatt mit ihm als Objektleiter. */
+const apFile = meta => meta && meta.ol === 'Diogo Pereira' ? 'ansprechpartner-diogo-pereira.pdf' : 'ansprechpartner.pdf';
 function chapters(meta) {
   const c = [{ key: 'lv', title: 'Leistungsverzeichnis', files: [{ label: 'Leistungsverzeichnis', lv: true }] },
-    { key: 'ansprechpartner', title: 'Ansprechpartner', files: [{ label: 'Ansprechpartner', file: 'ansprechpartner.pdf' }] },
+    { key: 'ansprechpartner', title: 'Ansprechpartner', files: [{ label: 'Ansprechpartner', file: apFile(meta) }] },
     { key: 'notruf', title: 'Notrufnummern', files: [{ label: 'Notrufnummern', file: 'notrufnummern.pdf' }] },
     { key: 'farben', title: '4-Farben-System', files: [{ label: '4-Farben-System', file: 'farbsystem.pdf' }] },
     { key: 'sdb', title: 'Sicherheitsdatenblätter', files: SDB.map(s => ({ label: s[0], file: s[1], note: 'Stand ' + s[2] })) },

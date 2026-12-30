@@ -1471,7 +1471,7 @@ const ORD_BUSY = {};
 async function ordUploadLv(o) {
   const doc = await buildLvPdf(o, 'de'), bytes = await doc.save({ useObjectStreams: true }), CH = 600000, tot = Math.max(1, Math.ceil(bytes.length / CH)); let j = {};
   for (let i = 0; i < tot; i++) {
-    const r = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ nr: o.nr, firma: custOf(o).firma, hilfe: S.settings.ordnerHilfe !== 'nein', idx: i, total: tot, b64: b64OfBytes(bytes.subarray(i * CH, (i + 1) * CH)) }) });
+    const r = await beApi('/api/ordner', { method: 'POST', body: JSON.stringify({ nr: o.nr, firma: custOf(o).firma, hilfe: S.settings.ordnerHilfe !== 'nein', ol: (olOf(o) || [''])[0], idx: i, total: tot, b64: b64OfBytes(bytes.subarray(i * CH, (i + 1) * CH)) }) });
     j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Übertragung des Leistungsverzeichnisses fehlgeschlagen');
   }
   if (dispoLvOk(o)) dispoPushLv(o, bytes).catch(e => console.warn('Dispo-Ablage', e));
@@ -1509,10 +1509,10 @@ async function startBeekeeper(o, quiet = false) {
       for (let i = 0; i < tot; i++) await bkCall({ action: 'upload', nr: o.nr, lang, idx: i, total: tot, b64: b64OfBytes(bytes.subarray(i * CH, (i + 1) * CH)) });
     }
     const cu = custOf(o), obj = [o.name, o.adresse].filter(Boolean).join(', ');
-    const j = await bkCall({ action: 'chat', nr: o.nr, firma: cu.firma, objekt: obj, text: `Neuer Kunde: ${cu.firma}${obj ? ', Objekt ' + obj : ''}. Offertnummer ${o.nr}.${startTxt(o) ? ' Reinigungsstart: ' + startTxt(o) + '.' : ''}${o.einf && o.einf.name ? ' Einführung durch ' + o.einf.name + '.' : ''} Hier die Leistungsverzeichnisse für das Reinigungsteam in allen Sprachen.` });
+    const j = await bkCall({ action: 'chat', nr: o.nr, firma: cu.firma, objekt: obj, ol: (olOf(o) || [''])[0], text: `Neuer Kunde: ${cu.firma}${obj ? ', Objekt ' + obj : ''}. Offertnummer ${o.nr}.${startTxt(o) ? ' Reinigungsstart: ' + startTxt(o) + '.' : ''}${o.einf && o.einf.name ? ' Einführung durch ' + o.einf.name + '.' : ''} Hier die Leistungsverzeichnisse für das Reinigungsteam in allen Sprachen.` });
     if (!j.ok) throw new Error(j.error || 'Chat konnte nicht erstellt werden');
     o = objOf(o.id) || o; bk = o.bk = Object.assign(o.bk || {}, { busy: bk.busy }); Object.assign(bk, { chatId: j.chatId, title: j.title, sent: j.sent || [], errors: j.errors || [], at: isoDay(TODAY) });
-    logO(o, `Beekeeper-Gruppenchat «${j.title}» erstellt, ${(j.sent || []).length} von ${BK_LANGS.length} Leistungsverzeichnissen gesendet` + (j.errors && j.errors.length ? ' (Fehler: ' + j.errors.join(' | ') + ')' : ''));
+    logO(o, `Beekeeper-Gruppenchat «${j.title}» erstellt, ${(j.sent || []).length} von ${BK_LANGS.length} Leistungsverzeichnissen gesendet` + (j.olAdded ? `, Objektleitung ${j.olAdded} ist im Chat` : '') + (j.errors && j.errors.length ? ' (Fehler: ' + j.errors.join(' | ') + ')' : ''));
     if (!quiet) toast(j.errors && j.errors.length ? 'Beekeeper-Chat erstellt, nicht alle Dokumente kamen an' : 'Beekeeper-Chat ist eröffnet, Leistungsverzeichnisse sind drin', j.errors && j.errors.length ? 'warning' : 'sparkle');
   } catch (e) { o = objOf(o.id) || o; bk = o.bk = Object.assign(o.bk || {}, { busy: bk.busy }); bk.err = String(e.message || e); logO(o, 'Beekeeper-Chat fehlgeschlagen: ' + bk.err); if (!quiet) toast('Beekeeper-Chat fehlgeschlagen: ' + bk.err, 'error'); }
   finally { o = objOf(o.id) || o; bk = o.bk = o.bk || bk; bk.busy = false; delete BK_BUSY[o.id]; save(); if (UI.panel) renderPanel(true); }
@@ -5248,6 +5248,8 @@ const ACT = {
       const o2 = objOf(o.id) || o, von = a.calName || a.cal; o2.annahme = Object.assign({}, o2.annahme, { cal: j.cal, calName: j.calName, eventId: j.eventId });
       logO(o2, `Startbesprechung ${a.slotTxt || ''} von ${von} an ${name} übergeben: ${j.via ? 'Einladung über ' + j.via + ' an ' + name : 'Termin im Kalender von ' + name}, Kunde neu eingeladen` + (j.warn ? ' (bisheriger Termin nicht abgesagt)' : '')); save(); closeHandDlg();
       toast(j.warn || `Startbesprechung an ${name} übergeben`, j.warn ? 'warning' : 'calendar'); if (UI.panel) renderPanel(true); render();
+      /* Wer die Startbesprechung übernimmt, kommt auch in den Gruppenchat des Kunden (falls es ihn schon gibt). Ist die Person schon drin, ändert sich nichts. */
+      if (o2.bk && o2.bk.chatId) { try { const k = await bkCall({ action: 'addMember', chatId: o2.bk.chatId, name }); const o3 = objOf(o.id) || o2; logO(o3, k.ok ? `${name} zum Beekeeper-Gruppenchat hinzugefügt` : `${name} konnte nicht zum Beekeeper-Gruppenchat hinzugefügt werden: ${k.error || 'unbekannter Fehler'}`); save(); } catch (e2) { const o3 = objOf(o.id) || o2; logO(o3, `${name} konnte nicht zum Beekeeper-Gruppenchat hinzugefügt werden: ${e2.message || e2}`); save(); } }
     } catch (e) { console.error(e); el.classList.remove('busy'); el.disabled = false; err(String(e.message || e)); }
   },
   annLater: () => { const d = document.getElementById('annDlg'); if (d) d.remove(); },

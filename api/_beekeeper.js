@@ -87,6 +87,15 @@ module.exports = async (b, res) => {
       const hotel = b.team === 'hotel', own = hotel ? (Array.isArray(b.members) ? b.members : []).map(x => String(x || '').trim()).filter(x => /^[\w\-]{6,80}$/.test(x)).slice(0, 30) : [];
       const mem = hotel ? (own.length ? own : String(E.BEEKEEPER_MEMBERS_HOTEL || '').split(/[\s,;]+/).filter(Boolean)) : MEMBERS();
       if (!mem.length) return fail(res, hotel ? 'Kein Chat-Team für den Hotelservice hinterlegt. Bitte in den Hotel-Einstellungen unter «Beekeeper-Chat» die Mitglieder wählen.' : 'Keine Chat-Mitglieder hinterlegt (BEEKEEPER_MEMBERS in Vercel: Benutzer-IDs, durch Komma getrennt)');
+      /* Objektleitung der Offerte (z. B. Diogo Pereira): kommt zusätzlich zum festen Team in den Chat. Das Konto wird über den Namen gesucht; fehlt es, entsteht der Chat trotzdem und der Hinweis steht bei den Fehlern. */
+      let olNote = '', olAdded = '';
+      const olName = hotel ? '' : String(b.ol || '').trim().slice(0, 80);
+      if (olName) {
+        try { const u = matchUser(await allUsers(), olName);
+          if (!u) olNote = 'Objektleitung «' + olName + '» wurde in Beekeeper nicht eindeutig gefunden und ist nicht im Chat';
+          else if (!mem.map(String).includes(String(u.id))) { mem.push(String(u.id)); olAdded = u.name || olName; }
+        } catch (e) { olNote = 'Objektleitung «' + olName + '» konnte nicht gesucht werden (' + String(e.message || e).slice(0, 100) + ') und ist nicht im Chat'; }
+      }
       const title = (firma + ' – ' + nr).slice(0, 100);
       const desc = String(b.objekt || '').slice(0, 300);
       const c = await call('POST', '/api/2/chats/groups', { json: { title, description: desc || undefined, members: mem.map(id => ({ user_id: id, role: 'ADMIN' })) } });
@@ -100,7 +109,7 @@ module.exports = async (b, res) => {
       const chatId = findId(c.json);
       if (c.ok && c.json === null) return fail(res, 'BEEKEEPER_URL ist falsch: Beekeeper liefert eine Webseite statt der API. Richtig ist https://clean-service.ch.beekeeper.io');
       if (!c.ok || !chatId) return fail(res, 'Gruppenchat konnte nicht erstellt werden (Status ' + c.status + '): ' + short(c), { antwort: short(c) });
-      const sent = [], errors = [];
+      const sent = [], errors = olNote ? [olNote] : [];
       const intro = String(b.text || '').slice(0, 2000);
       if (intro) { const m = await call('POST', '/api/2/chats/groups/' + encodeURIComponent(chatId) + '/messages', { json: { body: intro } }); if (!m.ok) errors.push('Begrüssung: ' + m.status + ' ' + short(m)); }
       for (const lang of LANGS) {
@@ -112,7 +121,7 @@ module.exports = async (b, res) => {
         const m = await call('POST', '/api/2/chats/groups/' + encodeURIComponent(chatId) + '/messages', { json: { body: 'Leistungsverzeichnis ' + LANGNAME[lang], attachment: u.json } });
         if (m.ok) sent.push(lang); else errors.push(lang + ': Nachricht ' + m.status + ' ' + short(m));
       }
-      return res.status(200).json({ ok: true, chatId, title, sent, errors, partial: errors.length > 0 });
+      return res.status(200).json({ ok: true, chatId, title, sent, errors, partial: errors.length > 0, olAdded });
     }
 
     /* Vakanzen: Bewerberinnen den Beekeeper-Konten zuordnen (Name → Konto + Profilbild) */
@@ -126,7 +135,9 @@ module.exports = async (b, res) => {
 
     /* Vakanzen: ausgewählte Raumpflegerin in den Kunden-Gruppenchat aufnehmen und Startnachricht senden */
     if (act === 'addMember') {
-      const chat = encodeURIComponent(String(b.chatId || '')), uid = String(b.userId || '');
+      const chat = encodeURIComponent(String(b.chatId || '')); let uid = String(b.userId || '');
+      /* statt der Konto-ID geht auch der Name (z. B. neue Objektleitung nach einer Übergabe) */
+      if (!uid && b.name) { const u = matchUser(await allUsers(), String(b.name).slice(0, 80)); if (!u) return fail(res, '«' + String(b.name).slice(0, 80) + '» wurde in Beekeeper nicht eindeutig gefunden'); uid = String(u.id); }
       if (!chat || !uid) return fail(res, 'Chat oder Person fehlt');
       const tries = [
         () => call('PUT', '/api/2/chats/groups/' + chat + '/members/' + encodeURIComponent(uid), { json: { role: 'MEMBER' } }),
